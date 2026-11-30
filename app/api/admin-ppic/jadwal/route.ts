@@ -307,7 +307,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       success: true,
       from, to,
-      stages: DISPLAY_STAGES.map(d => ({ key: d.key, label: d.label })),
+      stages: displayStageIds.map(d => ({ key: d.key, label: d.label, stageId: d.stageId ?? null })),
       batches,
       totalWo: rows.length,
       totalQty,

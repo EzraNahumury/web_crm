@@ -246,7 +246,9 @@ function BatchTable({ batch, stages, index, onSaveTgl }: { batch: Batch; stages:
 
 function ProcCellView({ cell, woId, stageId, onSave }: { cell: ProcCell; woId: number; stageId: number | null; onSave: SaveTgl }) {
   const [editing, setEditing] = useState(false);
-  if (cell.na || stageId == null) {
+  // "—" HANYA untuk proses yang tidak dipakai (na). Data tetap tampil walau
+  // stageId tidak ada — stageId hanya menentukan boleh-tidaknya diedit.
+  if (cell.na) {
     return (
       <>
         <td className="px-1.5 py-2.5 text-center text-slate-700 border-l border-white/[0.06]">—</td>
@@ -254,20 +256,23 @@ function ProcCellView({ cell, woId, stageId, onSave }: { cell: ProcCell; woId: n
       </>
     );
   }
+  const canEdit = stageId != null;
   const tglColor = cell.late ? 'text-amber-300' : cell.done ? 'text-slate-200' : 'text-slate-400';
   return (
     <>
       <td className={`px-1.5 py-2.5 text-center text-[11px] tabular-nums border-l border-white/[0.06] ${tglColor}`}>
-        {editing ? (
+        {editing && canEdit ? (
           <input type="date" defaultValue={cell.tgl || ''} autoFocus
-            onChange={e => { const v = e.target.value; setEditing(false); if (v) onSave(woId, stageId, v, cell.done); }}
+            onChange={e => { const v = e.target.value; setEditing(false); if (v && stageId != null) onSave(woId, stageId, v, cell.done); }}
             onBlur={() => setEditing(false)}
             className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[116px] date-input" />
-        ) : (
+        ) : canEdit ? (
           <button type="button" onClick={() => setEditing(true)} title="Klik untuk ubah tanggal"
             className="hover:text-indigo-300 hover:underline decoration-dotted underline-offset-2 cursor-pointer">
             {cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-600">+ tgl</span>}
           </button>
+        ) : (
+          cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-700">·</span>
         )}
       </td>
       <td className="px-1.5 py-2.5 text-center">
