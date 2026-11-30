@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import DateRangePicker, { today, daysAgo, shiftDate, formatPeriod } from '../../laporan/date-range-picker';
+import { useToast } from '@/lib/toast';
 
 type ProcCell = { tgl: string; done: boolean; late: boolean; na: boolean };
 type JadwalRow = {
@@ -9,7 +10,8 @@ type JadwalRow = {
   proc: Record<string, ProcCell>;
 };
 type Batch = { deadline: string; rows: JadwalRow[]; totalQty: number };
-type StageDef = { key: string; label: string };
+type StageDef = { key: string; label: string; stageId: number | null };
+type SaveTgl = (woId: number, stageId: number, tgl: string, done: boolean) => void;
 
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -43,6 +45,7 @@ export default function JadwalPpicPage() {
   const [totalQty, setTotalQty] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const toast = useToast();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -71,6 +74,22 @@ export default function JadwalPpicPage() {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [fetchData]);
+
+  // Update tanggal satu proses (klik TGL → date picker) → wo_progress.
+  const saveTgl = useCallback<SaveTgl>(async (woId, stageId, tgl, done) => {
+    try {
+      const res = await fetch('/api/admin-ppic/update-tgl', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ work_order_id: woId, stage_id: stageId, tgl, done }),
+      });
+      const j = await res.json();
+      if (!j.success) throw new Error(j.error || 'Gagal update tanggal');
+      toast.success('Tanggal diperbarui', `Tersimpan ${tgl}.`);
+      await fetchData();
+    } catch (e) {
+      toast.error('Gagal update tanggal', String(e instanceof Error ? e.message : e));
+    }
+  }, [fetchData, toast]);
 
   const periode = formatPeriod(from, to);
   // Jumlah WO yang punya proses terlambat (indikator ringkas).
@@ -139,7 +158,7 @@ export default function JadwalPpicPage() {
       ) : (
         <div className="space-y-6">
           {batches.map((batch, bi) => (
-            <BatchTable key={batch.deadline} batch={batch} stages={stages} index={bi + 1} />
+            <BatchTable key={batch.deadline} batch={batch} stages={stages} index={bi + 1} onSaveTgl={saveTgl} />
           ))}
         </div>
       )}
@@ -156,7 +175,7 @@ function Stat({ label, value, color }: { label: string; value: string; color: st
   );
 }
 
-function BatchTable({ batch, stages, index }: { batch: Batch; stages: StageDef[]; index: number }) {
+function BatchTable({ batch, stages, index, onSaveTgl }: { batch: Batch; stages: StageDef[]; index: number; onSaveTgl: SaveTgl }) {
   return (
     <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
       {/* Batch header */}
@@ -205,7 +224,7 @@ function BatchTable({ batch, stages, index }: { batch: Batch; stages: StageDef[]
                 <td className="px-3 py-2.5 text-slate-300">{r.paket || <span className="text-slate-600">—</span>}</td>
                 {stages.map(s => {
                   const cell = r.proc[s.key] || { tgl: '', done: false, late: false, na: true };
-                  return <ProcCellView key={s.key} cell={cell} />;
+                  return <ProcCellView key={s.key} cell={cell} woId={r.woId} stageId={s.stageId} onSave={onSaveTgl} />;
                 })}
               </tr>
             ))}
@@ -225,8 +244,9 @@ function BatchTable({ batch, stages, index }: { batch: Batch; stages: StageDef[]
   );
 }
 
-function ProcCellView({ cell }: { cell: ProcCell }) {
-  if (cell.na) {
+function ProcCellView({ cell, woId, stageId, onSave }: { cell: ProcCell; woId: number; stageId: number | null; onSave: SaveTgl }) {
+  const [editing, setEditing] = useState(false);
+  if (cell.na || stageId == null) {
     return (
       <>
         <td className="px-1.5 py-2.5 text-center text-slate-700 border-l border-white/[0.06]">—</td>
@@ -238,7 +258,17 @@ function ProcCellView({ cell }: { cell: ProcCell }) {
   return (
     <>
       <td className={`px-1.5 py-2.5 text-center text-[11px] tabular-nums border-l border-white/[0.06] ${tglColor}`}>
-        {cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-700">·</span>}
+        {editing ? (
+          <input type="date" defaultValue={cell.tgl || ''} autoFocus
+            onChange={e => { const v = e.target.value; setEditing(false); if (v) onSave(woId, stageId, v, cell.done); }}
+            onBlur={() => setEditing(false)}
+            className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[116px] date-input" />
+        ) : (
+          <button type="button" onClick={() => setEditing(true)} title="Klik untuk ubah tanggal"
+            className="hover:text-indigo-300 hover:underline decoration-dotted underline-offset-2 cursor-pointer">
+            {cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-600">+ tgl</span>}
+          </button>
+        )}
       </td>
       <td className="px-1.5 py-2.5 text-center">
         <span className="inline-flex items-center justify-center gap-0.5">

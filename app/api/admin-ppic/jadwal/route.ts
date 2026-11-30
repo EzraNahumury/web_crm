@@ -156,7 +156,7 @@ export async function GET(req: NextRequest) {
     if (candidates.length === 0) {
       return NextResponse.json({
         success: true, from, to,
-        stages: DISPLAY_STAGES.map(d => ({ key: d.key, label: d.label })),
+        stages: displayStageIds.map(d => ({ key: d.key, label: d.label, stageId: d.stageId ?? null })),
         batches: [], totalWo: 0, totalQty: 0,
       });
     }
