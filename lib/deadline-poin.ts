@@ -9,8 +9,12 @@
 // identik, semua rate + deteksi tier + rumus poin hidup di sini. Jangan
 // duplikasi di tempat lain — import dari file ini.
 //
-// Poin per paket = ATASAN (tierRate) [+ CELANA bila INCLUDE_CELANA=true].
-// Mode saat ini: ATASAN SAJA → PRO 10 pcs = 10×1,7 = 17.
+// ATURAN POIN (per CS/Eric, 2026-11-30) — berdasarkan VARIAN paket (A-E):
+//   • Varian A        → ATASAN SAJA (celana TIDAK dihitung).
+//   • Varian B/C/D/E  → ATASAN + CELANA.
+//   • Tanpa varian (mis. WARRIOR polos) → atasan saja.
+// Contoh: PRO A 20 = 20×1,7 = 34 · PRO B 29 = 29×(1,7+1,2) = 84,1 ·
+//         KLASIK C 25 = 25×(1,4+1,2) = 65 · STANDAR A 47 = 47×1 = 47.
 
 // ── Rate ATASAN per tier (patokan CS / spreadsheet manual). ──────────────
 export function tierRate(tier: string): number {
@@ -34,17 +38,22 @@ export const LJ_BASE_RATE = 5000; // = BASE_RATE_POIN di menu Sewing
 // memang celana jadi tidak ditambah komponen celana lagi (hindari dobel).
 export const CELANA_EXCLUDE = new Set(['JAKET', 'BENDERA', 'CELANA PRINT', 'CELANA NON PRINT']);
 
-// PER 2026-11-27 (keputusan Ezra, ikut Arya): poin Laporan Deadline = ATASAN
-// SAJA, TANPA komponen celana. Contoh PRO 57 pcs = 57×1,7 = 96,9 (bukan 165,3).
-// Ini satu-satunya saklar: ubah ke `true` untuk mengaktifkan lagi atasan+celana
-// — otomatis berlaku di Laporan Deadline DAN target tracker produksi.
-export const INCLUDE_CELANA = false;
-
 // celanaMap: nama/kolom_prefix paket (UPPERCASE) → poin celana (rate/5000).
+// Ini RATE celana mentah per tier; apakah celana IKUT dihitung ditentukan oleh
+// varian (lihat linePointRate), bukan di sini.
 export function celanaRate(tier: string, celanaMap: Record<string, number>): number {
-  if (!INCLUDE_CELANA) return 0;          // atasan-only → celana tidak dihitung
   if (!tier || CELANA_EXCLUDE.has(tier)) return 0;
   return celanaMap[tier] || 0;
+}
+
+// Varian yang MEMAKAI celana = B, C, D, E. Varian A atau tanpa varian = tidak.
+export function variantHasCelana(variant: string): boolean {
+  return /^[B-E]$/.test(String(variant || '').toUpperCase());
+}
+
+// Poin per PCS satu baris = atasan + (celana kalau varian B/C/D/E).
+export function linePointRate(tier: string, variant: string, celanaMap: Record<string, number>): number {
+  return tierRate(tier) + (variantHasCelana(variant) ? celanaRate(tier, celanaMap) : 0);
 }
 
 // Bangun celanaMap dari baris master line_jahit_paket.
@@ -64,7 +73,7 @@ export function buildCelanaMap(
 
 // ── Deteksi tier + variant dari nama paket order. tier '' = tidak terdeteksi
 // (bukan Standar/Klasik/Pro/Warrior → di Laporan Deadline dipilih manual). ──
-export function detectPaket(names: string[]): { tier: string; display: string } {
+export function detectPaket(names: string[]): { tier: string; variant: string; display: string } {
   for (const raw of names) {
     const s = String(raw || '').toUpperCase();
     let tier = '';
@@ -75,20 +84,21 @@ export function detectPaket(names: string[]): { tier: string; display: string } 
     if (tier) {
       const mv = s.match(/PAKET\s+([A-E])/) || s.match(/\b([A-E])\s*$/);
       const variant = mv ? mv[1] : '';
-      return { tier, display: variant ? `${tier} ${variant}` : tier };
+      return { tier, variant, display: variant ? `${tier} ${variant}` : tier };
     }
   }
-  return { tier: '', display: '' };
+  return { tier: '', variant: '', display: '' };
 }
 
 export const TIER_OPTIONS = ['STANDAR', 'KLASIK', 'PRO', 'WARRIOR', 'JAKET', 'CELANA PRINT', 'CELANA NON PRINT', 'BENDERA'];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-// Total POIN satu order (atasan + celana), MENGECUALIKAN aksesoris.
-// Mereplikasi persis logika Laporan Deadline: item dikelompokkan per tier
-// (variant A-E) → poin per baris dibulatkan 1 desimal → dijumlah → dibulatkan.
-// Item yang tier-nya tidak terdeteksi memakai manualTier (orders.deadline_paket_tier).
+// Total POIN satu order, MENGECUALIKAN aksesoris. Mereplikasi persis logika
+// Laporan Deadline: item dikelompokkan per display (tier+varian) → poin per
+// baris (atasan + celana bila varian B/C/D/E) dibulatkan 1 desimal → dijumlah
+// → dibulatkan. Item yang tier-nya tidak terdeteksi memakai manualTier
+// (orders.deadline_paket_tier) tanpa varian = atasan saja.
 export function computeOrderPoin(params: {
   items: { paket_nama?: unknown; qty?: unknown }[];
   manualTier: string;
@@ -100,7 +110,7 @@ export function computeOrderPoin(params: {
     ? String(params.manualTier).toUpperCase() : '';
 
   // Kelompokkan per display (tier+variant), persis seperti baris di halaman.
-  const detByDisplay = new Map<string, { tier: string; qty: number }>();
+  const detByDisplay = new Map<string, { tier: string; variant: string; qty: number }>();
   let undetQty = 0;
   for (const it of items) {
     const nm = String(it.paket_nama || '');
@@ -110,19 +120,19 @@ export function computeOrderPoin(params: {
     if (det.tier) {
       const g = detByDisplay.get(det.display);
       if (g) g.qty += q;
-      else detByDisplay.set(det.display, { tier: det.tier, qty: q });
+      else detByDisplay.set(det.display, { tier: det.tier, variant: det.variant, qty: q });
     } else {
       undetQty += q;
     }
   }
 
-  const lines: { tier: string; qty: number }[] = Array.from(detByDisplay.values());
-  if (undetQty > 0 || lines.length === 0) lines.push({ tier: mTier, qty: undetQty });
+  const lines: { tier: string; variant: string; qty: number }[] = Array.from(detByDisplay.values());
+  if (undetQty > 0 || lines.length === 0) lines.push({ tier: mTier, variant: '', qty: undetQty });
 
   let sum = 0;
   for (const l of lines) {
     if (!l.tier) continue;
-    sum += round1(l.qty * (tierRate(l.tier) + celanaRate(l.tier, celanaMap)));
+    sum += round1(l.qty * linePointRate(l.tier, l.variant, celanaMap));
   }
   return round1(sum);
 }

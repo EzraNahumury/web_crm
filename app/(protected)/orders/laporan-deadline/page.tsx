@@ -6,7 +6,7 @@ import { computeDeadlineLock, hasJaket } from '@/lib/business-days';
 import { buildAksesorisSet } from '@/lib/qty-aksesoris';
 // Rate + deteksi tier + rumus poin hidup di lib (dipakai bersama tracker
 // produksi via /api/public/pic) supaya angka SELALU identik.
-import { tierRate, celanaRate, detectPaket, TIER_OPTIONS, buildCelanaMap } from '@/lib/deadline-poin';
+import { detectPaket, TIER_OPTIONS, buildCelanaMap, linePointRate } from '@/lib/deadline-poin';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -49,7 +49,7 @@ function htmlToText(s: string): string {
 
 // Satu baris paket dalam sebuah order (1 order bisa >1 paket, mis. jersey
 // Classic + Standar). detected=false → tier belum kebaca, pakai manualTier.
-type PaketLine = { key: string; tier: string; display: string; qty: number; detected: boolean };
+type PaketLine = { key: string; tier: string; variant: string; display: string; qty: number; detected: boolean };
 type DeadlineOrder = {
   id: number; customer: string;
   lines: PaketLine[];      // ≥1 baris paket
@@ -59,12 +59,12 @@ type DeadlineOrder = {
 
 // Tier efektif tiap baris: auto kalau terdeteksi, kalau tidak pakai manual.
 const lineTier = (l: PaketLine, o: DeadlineOrder) => l.detected ? l.tier : o.manualTier;
-// Poin per baris = atasan (tierRate) + celana (celanaRate dari master Sewing),
-// masing-masing × qty. Set jersey (STANDAR/KLASIK/PRO/WARRIOR) dapat tambahan
-// celana; JAKET/BENDERA/CELANA* celanaRate=0 jadi tetap 1 komponen.
+// Poin per baris = atasan + celana, TAPI celana hanya untuk varian B/C/D/E
+// (lihat linePointRate di lib/deadline-poin). Varian A / tanpa varian = atasan
+// saja. Contoh PRO A = 1,7/pc · PRO B = 2,9/pc.
 const linePoint = (l: PaketLine, o: DeadlineOrder, celanaMap: Record<string, number>) => {
   const t = lineTier(l, o);
-  return t ? Math.round(l.qty * (tierRate(t) + celanaRate(t, celanaMap)) * 10) / 10 : 0;
+  return t ? Math.round(l.qty * linePointRate(t, l.variant, celanaMap) * 10) / 10 : 0;
 };
 const orderPoint = (o: DeadlineOrder, celanaMap: Record<string, number>) =>
   Math.round(o.lines.reduce((s, l) => s + linePoint(l, o, celanaMap), 0) * 10) / 10;
@@ -155,7 +155,7 @@ export default function LaporanDeadlineCsOrderPage() {
           if (det.tier) {
             const g = detGroups.get(det.display);
             if (g) g.qty += q;
-            else detGroups.set(det.display, { key: det.display, tier: det.tier, display: det.display, qty: q, detected: true });
+            else detGroups.set(det.display, { key: det.display, tier: det.tier, variant: det.variant, display: det.display, qty: q, detected: true });
           } else {
             undetQty += q;
           }
@@ -164,7 +164,7 @@ export default function LaporanDeadlineCsOrderPage() {
         // Item tanpa tier terdeteksi → satu baris manual (pakai dropdown tier).
         // Kalau order sama sekali tak punya baris, tetap tampilkan 1 baris.
         if (undetQty > 0 || lines.length === 0) {
-          lines.push({ key: '__manual__', tier: '', display: '', qty: undetQty, detected: false });
+          lines.push({ key: '__manual__', tier: '', variant: '', display: '', qty: undetQty, detected: false });
         }
         const manualTier = String(o.deadline_paket_tier || '').toUpperCase();
         out.push({
