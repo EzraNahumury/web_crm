@@ -2,10 +2,19 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { HIDE_ORDERS_BEFORE } from '@/lib/data-cutoff';
 
-// Breakdown order per RESELLER (dari snapshot orders.reseller_nama yang diisi
-// saat CS Selling / Buat Order memilih reseller — lihat migration 059).
-// Menampilkan customer yang sudah jadi reseller: order paket apa + nominalnya.
+// Breakdown order per RESELLER. Order reseller dikenali dari TAG "(RO n)" di
+// nama customer (konvensi CS, mis. "(RO 1) Willy Soebakti") — karena CS sering
+// tidak memilih reseller dari dropdown (orders.reseller_nama kosong). Order
+// yang reseller_nama-nya terisi (CS memilih dropdown) tetap ikut. Reseller
+// dikelompokkan per label RO (mis. "RO 1"); fallback ke reseller_nama.
 // Read-only, filter tanggal opsional (?from&to pada orders.tanggal_order).
+
+// Ambil label reseller "RO n" dari nama customer, mis. "(RO 1) Willy" → "RO 1".
+function roLabel(name: string): string {
+  const m = String(name || '').match(/\(\s*RO\s*(\d+)/i);
+  return m ? `RO ${m[1]}` : '';
+}
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -13,7 +22,7 @@ export async function GET(req: NextRequest) {
     const to = searchParams.get('to') || '';
 
     const where: string[] = [
-      "o.reseller_nama IS NOT NULL AND TRIM(o.reseller_nama) <> ''",
+      "(o.customer_nama REGEXP '\\\\([[:space:]]*RO[[:space:]]*[0-9]' OR (o.reseller_nama IS NOT NULL AND TRIM(o.reseller_nama) <> ''))",
       '(o.tanggal_order IS NULL OR o.tanggal_order >= ?)',
     ];
     const params: string[] = [HIDE_ORDERS_BEFORE];
@@ -35,7 +44,7 @@ export async function GET(req: NextRequest) {
        LEFT JOIN order_items oi ON oi.order_id = o.id
        WHERE ${where.join(' AND ')}
        GROUP BY o.id
-       ORDER BY TRIM(o.reseller_nama) ASC, o.tanggal_order DESC, o.id DESC`,
+       ORDER BY o.customer_nama ASC, o.tanggal_order DESC, o.id DESC`,
       params,
     );
 
@@ -45,7 +54,9 @@ export async function GET(req: NextRequest) {
       customer: r.customer_nama || '',
       tanggal: r.tanggal_order ? String(r.tanggal_order).slice(0, 10) : '',
       nominal: Number(r.nominal_order) || 0,
-      reseller: r.reseller_nama || '',
+      // Reseller = label "RO n" dari nama customer; fallback ke reseller_nama
+      // (order yang CS pilih dropdown); terakhir label umum.
+      reseller: roLabel(r.customer_nama || '') || String(r.reseller_nama || '').trim() || 'RO (tanpa nomor)',
       kota: r.reseller_kota || '',
       paket: r.paket || '-',
       qty: Number(r.qty) || 0,
