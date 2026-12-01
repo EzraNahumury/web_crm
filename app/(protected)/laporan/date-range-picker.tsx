@@ -31,10 +31,11 @@ export function shiftDate(dateStr: string, days: number) {
   return d.toISOString().split('T')[0];
 }
 
-export default function DateRangePicker({ from, to, onFromChange, onToChange }: {
+export default function DateRangePicker({ from, to, onFromChange, onToChange, onExport }: {
   from: string; to: string;
   onFromChange: (v: string) => void;
   onToChange: (v: string) => void;
+  onExport?: () => void;   // kalau diisi, tombol ↓ aktif (export); kalau tidak, disembunyikan
 }) {
   function shiftBoth(days: number) {
     onFromChange(shiftDate(from, days));
@@ -83,10 +84,13 @@ export default function DateRangePicker({ from, to, onFromChange, onToChange }: 
         ))}
       </div>
 
-      {/* Export */}
-      <button className="w-8 h-8 rounded-lg border border-white/10 grid place-items-center text-slate-400 hover:text-white hover:bg-white/[0.04] transition-colors ml-1">
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
-      </button>
+      {/* Export (hanya tampil kalau page memberi handler onExport) */}
+      {onExport && (
+        <button onClick={onExport} title="Download Excel"
+          className="w-8 h-8 rounded-lg border border-white/10 grid place-items-center text-slate-400 hover:text-white hover:bg-white/[0.04] transition-colors ml-1">
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+        </button>
+      )}
     </div>
   );
 }

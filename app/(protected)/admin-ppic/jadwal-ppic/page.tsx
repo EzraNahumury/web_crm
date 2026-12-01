@@ -91,6 +91,69 @@ export default function JadwalPpicPage() {
     }
   }, [fetchData, toast]);
 
+  // Export Excel — satu sheet, per batch (deadline) dengan kolom proses.
+  const exportExcel = useCallback(async () => {
+    if (batches.length === 0) return;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const XLSX = (await import('xlsx-js-style')).default as any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const aoa: any[][] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const merges: any[] = [];
+    const COLS = 4 + stages.length * 2;
+    const headStyle = { font: { bold: true }, fill: { fgColor: { rgb: 'E2E8F0' } }, alignment: { horizontal: 'center' } };
+    const subStyle = { font: { bold: true, sz: 9, color: { rgb: '64748B' } }, alignment: { horizontal: 'center' } };
+    const dateStyle = { font: { bold: true, color: { rgb: '1E293B' } }, fill: { fgColor: { rgb: 'C7D2FE' } } };
+
+    aoa.push([{ v: 'JADWAL PPIC — PRODUCTION SCHEDULE', s: { font: { bold: true, sz: 14 } } }]);
+    merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: COLS - 1 } });
+    aoa.push([{ v: `Periode deadline: ${from} s/d ${to}`, s: { font: { sz: 10, color: { rgb: '64748B' } } } }]);
+    merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: COLS - 1 } });
+    aoa.push([]);
+
+    for (const b of batches) {
+      const r0 = aoa.length;
+      aoa.push([{ v: `DEADLINE: ${fmtLong(b.deadline)}  ·  ${b.rows.length} WO · ${b.totalQty} pcs`, s: dateStyle }]);
+      merges.push({ s: { r: r0, c: 0 }, e: { r: r0, c: COLS - 1 } });
+
+      const hr = aoa.length;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const head: any[] = ['NO', 'NAMA CUSTOMER', 'QTY', 'PAKET'].map(h => ({ v: h, s: headStyle }));
+      for (const s of stages) { head.push({ v: s.label, s: headStyle }); head.push({ v: '', s: headStyle }); }
+      aoa.push(head);
+      stages.forEach((_s, i) => { const c = 4 + i * 2; merges.push({ s: { r: hr, c }, e: { r: hr, c: c + 1 } }); });
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sub: any[] = [{ v: '', s: headStyle }, { v: '', s: headStyle }, { v: '', s: headStyle }, { v: '', s: headStyle }];
+      for (const _s of stages) { sub.push({ v: 'TGL', s: subStyle }); sub.push({ v: 'STATUS', s: subStyle }); }
+      aoa.push(sub);
+
+      b.rows.forEach((r, i) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const row: any[] = [i + 1, r.customer, r.qty, r.paket];
+        for (const s of stages) {
+          const c = r.proc[s.key];
+          if (!c || c.na) { row.push(''); row.push(''); }
+          else { row.push(c.tgl ? fmtShort(c.tgl) : ''); row.push((c.done ? '✓' : '') + (c.late ? ' ⏰' : '')); }
+        }
+        aoa.push(row);
+      });
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const tot: any[] = [{ v: '', s: { font: { bold: true } } }, { v: 'TOTAL', s: { font: { bold: true } } }, { v: b.totalQty, s: { font: { bold: true } } }, ''];
+      for (const _s of stages) { tot.push(''); tot.push(''); }
+      aoa.push(tot);
+      aoa.push([]);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges'] = merges;
+    ws['!cols'] = [{ wch: 5 }, { wch: 28 }, { wch: 7 }, { wch: 30 }, ...stages.flatMap(() => [{ wch: 9 }, { wch: 9 }])];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Jadwal PPIC');
+    XLSX.writeFile(wb, `Jadwal-PPIC-${from}_${to}.xlsx`);
+  }, [batches, stages, from, to]);
+
   const periode = formatPeriod(from, to);
   // Jumlah WO yang punya proses terlambat (indikator ringkas).
   const lateCount = useMemo(() => {
@@ -127,7 +190,7 @@ export default function JadwalPpicPage() {
               </p>
             </div>
           </div>
-          <DateRangePicker from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
+          <DateRangePicker from={from} to={to} onFromChange={setFrom} onToChange={setTo} onExport={exportExcel} />
         </div>
         <p className="relative mt-2 text-[11px] text-slate-400/80">
           Dikelompokkan per tanggal <strong className="text-slate-200">DEADLINE</strong>. Nama customer, qty &amp; paket otomatis dari CS Order; TGL
