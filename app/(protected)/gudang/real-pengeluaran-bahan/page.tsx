@@ -738,8 +738,30 @@ function PengeluaranModal({ wo, mode, initialTanggal, onClose, onSaved }: {
     [barangList],
   );
 
-  function setField(idx: number, field: 'bahan' | 'warna' | 'kuantitas', val: string | number) {
+  function setField(idx: number, field: 'bagian' | 'bahan' | 'warna' | 'kuantitas', val: string | number) {
     setRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: val } : r));
+  }
+
+  // Tambah 1 baris KAIN baru (editable) saat edit — masuk ke section KAIN.
+  function addKainRow() {
+    setRows(prev => {
+      const data = prev.filter(r => !r.sectionHeader);
+      const maxUrut = data.reduce((m, r) => Math.max(m, Number(r.urutan) || 0), 0);
+      const newRow: GudangRow = { id: null, urutan: maxUrut + 1, kategori: 'BAHAN_UTAMA', bagian: 'KAIN TAMBAHAN', bahan: '', warna: '', kuantitas: 0, isFixed: false };
+      const kain = data.filter(r => kategoriBagian(r.bagian) === 'KAIN');
+      const acc = data.filter(r => kategoriBagian(r.bagian) === 'ACC');
+      const size = data.filter(r => kategoriBagian(r.bagian) === 'SIZE');
+      return injectSectionHeaders([...kain, newRow, ...acc, ...size]);
+    });
+  }
+  // Hapus baris tambahan (hanya baris non-fixed / yang baru ditambah).
+  function removeRow(idx: number) {
+    setRows(prev => {
+      const target = prev[idx];
+      if (!target || target.isFixed || target.sectionHeader) return prev;
+      const data = prev.filter((r, i) => i !== idx && !r.sectionHeader);
+      return injectSectionHeaders(data);
+    });
   }
 
   // Insufficient stock aggregation — sama logic seperti forecast modal.
@@ -774,7 +796,7 @@ function PengeluaranModal({ wo, mode, initialTanggal, onClose, onSaved }: {
       const payload = {
         wo_id: Number(wo.id),
         tanggal: tanggal || null,
-        rows: rows.filter(r => !r.sectionHeader).map(r => ({
+        rows: rows.filter(r => !r.sectionHeader && String(r.bahan || '').trim() !== '').map(r => ({
           bagian: r.bagian,
           bahan: r.bahan,
           warna: r.warna,
@@ -899,7 +921,16 @@ function PengeluaranModal({ wo, mode, initialTanggal, onClose, onSaved }: {
                       return (
                         <tr key={i} className="border-b border-white/[0.04]">
                           <td className="border border-white/10 text-center text-slate-500 px-2 py-1">{no}</td>
-                          <td className="border border-white/10 px-2 py-1.5 text-slate-200 font-semibold">{r.bagian}</td>
+                          <td className="border border-white/10 px-2 py-1.5 text-slate-200 font-semibold">
+                            {!isView && !r.isFixed ? (
+                              <div className="flex items-center gap-1">
+                                <input value={r.bagian} onChange={e => setField(i, 'bagian', e.target.value)}
+                                  className="w-full bg-transparent text-white text-xs px-1 py-1 focus:bg-white/[0.05] focus:outline-none rounded" placeholder="Nama item..." />
+                                <button onClick={() => removeRow(i)} title="Hapus baris tambahan"
+                                  className="text-rose-400 hover:text-rose-300 shrink-0 px-1.5 text-sm leading-none">×</button>
+                              </div>
+                            ) : r.bagian}
+                          </td>
                           <td className="border border-white/10 p-1">
                             {isView ? (
                               <span className="block px-2 py-1 text-slate-300">{r.bahan || <span className="text-slate-600">—</span>}</span>
@@ -961,6 +992,13 @@ function PengeluaranModal({ wo, mode, initialTanggal, onClose, onSaved }: {
               )}
             </div>
           )}
+          {!isView && !loading && rows.length > 0 && (
+            <button onClick={addKainRow}
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 px-3 py-2 rounded-lg transition-colors">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+              Tambah Kain
+            </button>
+          )}
         </div>
 
         <div className="px-6 py-3 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
@@ -989,10 +1027,18 @@ function PengeluaranModal({ wo, mode, initialTanggal, onClose, onSaved }: {
   );
 }
 
+/* Klasifikasi bagian ke section: ACC (aksesoris), SIZE, atau KAIN (default). */
+const RPB_ACC_SET = new Set(WO4_ACCESSORIES.map(s => s.toUpperCase()));
+const RPB_SIZE_SET = new Set(['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL', '4XL', '5XL']);
+function kategoriBagian(bg: string): 'ACC' | 'SIZE' | 'KAIN' {
+  const B = String(bg || '').toUpperCase();
+  if (RPB_ACC_SET.has(B)) return 'ACC';
+  if (RPB_SIZE_SET.has(B)) return 'SIZE';
+  return 'KAIN';
+}
+
 /* Section header injector — mirror logic dari forecast modal. */
 function injectSectionHeaders(rows: GudangRow[]): GudangRow[] {
-  const ACCESSORIS_SET = new Set(WO4_ACCESSORIES.map(s => s.toUpperCase()));
-  const SIZE_SET = new Set(['XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL', '4XL', '5XL']);
   const out: GudangRow[] = [];
   let seenKain = false, seenAcc = false, seenSize = false;
   const mk = (label: string): GudangRow => ({
@@ -1000,10 +1046,10 @@ function injectSectionHeaders(rows: GudangRow[]): GudangRow[] {
     warna: '', kuantitas: 0, sectionHeader: label,
   });
   for (const r of rows) {
-    const bg = r.bagian.toUpperCase();
-    if (ACCESSORIS_SET.has(bg)) {
+    const cat = kategoriBagian(r.bagian);
+    if (cat === 'ACC') {
       if (!seenAcc) { out.push(mk('ACCESSORIS')); seenAcc = true; }
-    } else if (SIZE_SET.has(bg)) {
+    } else if (cat === 'SIZE') {
       if (!seenSize) { out.push(mk('SIZE')); seenSize = true; }
     } else {
       if (!seenKain) { out.push(mk('KAIN')); seenKain = true; }
