@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dbGet, dbCreate, dbUpdate, dbDelete } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
 import { useAuth } from '@/lib/auth-context';
+import { advanceWoStage, currentStageName, nextStageName, PROD_STAGES_ORDER } from '@/lib/advance-stage';
 
 // Halaman Progress (Printing / Press / Cutting). Struktur sama seperti Line
 // Jahit (form input qty per paket + tabel target/realisasi/selisih dalam POIN)
@@ -127,6 +128,25 @@ export const PROGRESS_ACCENTS: Record<string, ProgressAccent> = {
   rose: { heroGrad: 'from-rose-500/[0.14] via-red-500/[0.06]', iconBg: 'from-rose-500/25 to-rose-500/5 border-rose-500/25', iconText: 'text-rose-300', addBtn: 'bg-rose-600 hover:bg-rose-500 shadow-rose-500/20', ring: 'focus:border-rose-500/40' },
   indigo: { heroGrad: 'from-indigo-500/[0.14] via-violet-500/[0.06]', iconBg: 'from-indigo-500/25 to-indigo-500/5 border-indigo-500/25', iconText: 'text-indigo-300', addBtn: 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-500/20', ring: 'focus:border-indigo-500/40' },
 };
+
+// Peta tabel Progress → nama tahap di menu Produksi (production_stages).
+// Dipakai panel "Majukan Tahap" untuk kasih tahu posisi tracking relatif
+// terhadap section ini. Advance sendiri selalu memajukan tahap AKTIF WO
+// (apa pun), bukan asal lompat ke tahap ini.
+const TABLE_TO_STAGE: Record<string, string> = {
+  progress_layouting: 'Printing Layout',
+  progress_printing: 'Printing Process',
+  progress_press: 'Sublim Press',
+  progress_cutting: 'Fabric Cutting',
+  progress_steam: 'Steam Jersey',
+  progress_finishing: 'Finishing',
+  progress_shipment: 'Shipment',
+};
+function normNama(s: string): string { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function stageOrderIdx(nama: string): number {
+  const i = (PROD_STAGES_ORDER as readonly string[]).indexOf(String(nama));
+  return i === -1 ? 999 : i;
+}
 
 export default function ProgressLinePage({ table, title, accent, ops }: {
   table: 'progress_printing' | 'progress_press' | 'progress_cutting' | 'progress_shipment' | 'progress_steam' | 'progress_finishing' | 'progress_layouting';
@@ -312,6 +332,17 @@ export default function ProgressLinePage({ table, title, accent, ops }: {
     const totalTarget = distinctDates * PROGRESS_TARGET_PER_DAY;
     return { per, grandAtasan, grandCelana, totalRealisasi, totalTarget, distinctDates };
   }, [rows, paketList, groupedByDate]);
+
+  // Nama customer unik yang muncul di progres bulan ini — dipakai panel
+  // "Majukan Tahap" untuk nyocokin ke WO aktif di tracking produksi.
+  const trackingCustomerNames = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const r of rows) {
+      const k = normNama(r.customer);
+      if (k && !seen.has(k)) seen.set(k, r.customer.trim());
+    }
+    return Array.from(seen.values());
+  }, [rows]);
 
   async function addRow() {
     if (!newTanggal) { toast.warning('Validasi', 'Pilih tanggal.'); return; }
@@ -559,6 +590,9 @@ export default function ProgressLinePage({ table, title, accent, ops }: {
           )}
         </div>
       )}
+
+      {/* Panel majukan tahap tracking produksi untuk customer di progres ini */}
+      <TrackingAdvancePanel mappedStage={TABLE_TO_STAGE[table] || ''} customerNames={trackingCustomerNames} accent={a} />
 
       {paketCount === 0 ? (
         <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-10 text-center">
@@ -902,6 +936,134 @@ export default function ProgressLinePage({ table, title, accent, ops }: {
           onCancel={() => setEditingRow(null)}
           onSave={async (patch) => { await persistRow(editingRow, patch); setEditingRow(null); }} />
       )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Panel "Majukan Tahap Tracking Produksi".
+   Nyocokin customer di progres (bulan ini) ke WO aktif, tampil tahap
+   tracking sekarang + tombol Majukan. Tombol memanggil advanceWoStage
+   (persis "Selesai & Lanjut" menu Produksi) — 1 klik = 1 tahap, hormati
+   semua gate. Jadi staff cukup kerja di 1 tempat (menu Progress).
+   ───────────────────────────────────────────────────────────── */
+interface TrackWo { id: number; no_wo: string; customer: string; paket: string; jumlah: number; current: string; next: string; }
+
+function TrackingAdvancePanel({ mappedStage, customerNames, accent }: {
+  mappedStage: string; customerNames: string[]; accent: ProgressAccent;
+}) {
+  const toast = useToast();
+  const [stages, setStages] = useState<Row[]>([]);
+  const [progress, setProgress] = useState<Row[]>([]);
+  const [wos, setWos] = useState<Row[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [s, p, w] = await Promise.all([
+        dbGet<Row>('production_stages').catch(() => []),
+        dbGet<Row>('wo_progress').catch(() => []),
+        dbGet<Row>('work_orders').catch(() => []),
+      ]);
+      setStages(s as Row[]); setProgress(p as Row[]); setWos(w as Row[]);
+    } catch { /* biarkan kosong — panel tidak tampil */ }
+    setLoading(false);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const nameSet = useMemo(() => new Set(customerNames.map(normNama)), [customerNames]);
+
+  const matched = useMemo(() => {
+    if (nameSet.size === 0) return [] as TrackWo[];
+    const out: TrackWo[] = [];
+    for (const w of wos) {
+      const st = String(w.status || '').toUpperCase();
+      if (st === 'SELESAI' || st === 'DIBATALKAN' || st === 'CANCELED' || st === 'CANCELLED') continue;
+      if (!nameSet.has(normNama(String(w.customer_nama || '')))) continue;
+      const cur = currentStageName(Number(w.id), progress, stages);
+      if (!cur) continue;
+      const nxt = nextStageName(cur, stages) || '';
+      out.push({
+        id: Number(w.id), no_wo: String(w.no_wo || ''), customer: String(w.customer_nama || ''),
+        paket: String(w.paket || ''), jumlah: Number(w.jumlah) || 0, current: cur, next: nxt,
+      });
+    }
+    return out.sort((a, b) => a.customer.localeCompare(b.customer) || a.no_wo.localeCompare(b.no_wo));
+  }, [wos, progress, stages, nameSet]);
+
+  async function majukan(w: TrackWo) {
+    const toLabel = w.next === 'SELESAI' ? 'WO SELESAI (semua tahap)' : `"${w.next}"`;
+    const yes = await toast.confirm({
+      title: 'Majukan Tahap Tracking?',
+      message: `${w.no_wo || 'WO'} (${w.customer}): tandai "${w.current}" SELESAI lalu lanjut ke ${toLabel}. Ini mengubah tracking customer — sama seperti "Selesai & Lanjut" di menu Produksi.`,
+      type: 'warning',
+      confirmText: 'Ya, Majukan',
+    });
+    if (!yes) return;
+    setBusyId(w.id);
+    try {
+      const res = await advanceWoStage(w.id);
+      if (res.ok) toast.success(res.title, res.message);
+      else if (res.type === 'warning') toast.warning(res.title, res.message);
+      else toast.error(res.title, res.message);
+    } catch (e) { toast.error('Gagal', String(e)); }
+    setBusyId(null);
+    await load();
+  }
+
+  if (loading || matched.length === 0) return null;
+
+  const mapOrd = stageOrderIdx(mappedStage);
+
+  return (
+    <div className="rounded-2xl bg-[#111827] border border-white/[0.06] overflow-hidden">
+      <div className="flex items-center gap-2.5 px-5 py-4 border-b border-white/[0.06]">
+        <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${accent.iconBg} border grid place-items-center`}>
+          <svg className={`w-4 h-4 ${accent.iconText}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.9}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-white">Majukan Tahap Tracking Produksi</p>
+          <p className="text-[11px] text-slate-500">
+            WO aktif untuk customer di progres ini. Klik <b className="text-slate-300">Majukan</b> supaya tracking ke customer ikut maju — tak perlu buka menu Produksi. 1 klik = 1 tahap.
+          </p>
+        </div>
+      </div>
+      <div className="divide-y divide-white/[0.04]">
+        {matched.map(w => {
+          const curOrd = stageOrderIdx(w.current);
+          let hintCls = 'text-slate-400 bg-slate-500/10 border-slate-500/25', hintLabel = w.current;
+          if (mapOrd !== 999) {
+            if (curOrd < mapOrd) { hintCls = 'text-amber-300 bg-amber-500/10 border-amber-500/25'; hintLabel = `di belakang ${mappedStage}`; }
+            else if (curOrd === mapOrd) { hintCls = 'text-sky-300 bg-sky-500/10 border-sky-500/25'; hintLabel = `tahap ${mappedStage} — siap dimajukan`; }
+            else { hintCls = 'text-emerald-300 bg-emerald-500/10 border-emerald-500/25'; hintLabel = `sudah lewat ${mappedStage}`; }
+          }
+          const isShipment = w.current === 'Shipment';
+          return (
+            <div key={w.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+              <div className="flex-1 min-w-[160px]">
+                <p className="text-sm font-semibold text-white truncate">{w.customer}</p>
+                <p className="text-[11px] text-slate-500">{w.no_wo || '—'}{w.paket ? ` · ${w.paket}` : ''}{w.jumlah ? ` · ${w.jumlah} pcs` : ''}</p>
+              </div>
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-[10px] text-slate-500 uppercase tracking-wider">Tahap sekarang</span>
+                <span className="text-[12px] font-semibold text-white bg-white/[0.05] border border-white/10 rounded-lg px-2 py-0.5">{w.current}</span>
+              </div>
+              <span className={`text-[10px] font-medium px-2 py-1 rounded-full border whitespace-nowrap ${hintCls}`}>{hintLabel}</span>
+              {isShipment ? (
+                <span className="text-[11px] text-slate-400 border border-white/10 rounded-lg px-3 py-2 shrink-0" title="Shipment perlu bukti pelunasan">Via menu Produksi</span>
+              ) : (
+                <button onClick={() => majukan(w)} disabled={busyId === w.id}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-3 py-2 rounded-lg transition-colors shadow-lg shadow-emerald-500/20 shrink-0">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
+                  {busyId === w.id ? '...' : (w.next === 'SELESAI' ? 'Selesaikan' : `Majukan → ${w.next}`)}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
