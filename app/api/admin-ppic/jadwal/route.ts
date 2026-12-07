@@ -1,77 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { computeDeadlineLock, hasJaket } from '@/lib/business-days';
-import { computeStageTargets, classifyLate } from '@/lib/produksi-durasi';
 import { buildAksesorisSet, sumQtyExcludingAksesoris } from '@/lib/qty-aksesoris';
 
-// GET /api/admin-ppic/jadwal?from=YYYY-MM-DD&to=YYYY-MM-DD
+// GET /api/admin-ppic/jadwal
 //
-// Jadwal PPIC — Production Schedule (read-only, auto dari data yang sudah ada).
-//   - NAMA CUSTOMER / QTY / PAKET / DEADLINE  → dari CS Order (orders +
-//     order_items + work_orders).
-//   - 7 proses (Layout, Print, Press, Cutting, Sewing, Finishing, Shipment)
-//     TGL + STATUS (checklist) + tanda TERLAMBAT → dari wo_progress +
-//     production_stages, dibandingkan dgn target SLA per tahap
-//     (lib/produksi-durasi: computeStageTargets dari tgl Approval Design).
+// Jadwal PPIC — MANUAL (production schedule yang dibuat PPIC sendiri).
+//   - Batch & isi customer dibuat manual oleh PPIC (ppic_batch /
+//     ppic_batch_item). Customer dipilih dari CS Order/WO.
+//   - Kolom LAYOUT / PRINT / PRESS / CUTTING / SEWING = tanggal manual
+//     (ppic_batch_item.tgl_*). TIDAK menyentuh wo_progress.
+//   - Kolom FINISHING  = otomatis dari Laporan Progress STEAM.
+//     Kolom SHIPMENT READY = otomatis dari Laporan Progress FINISHING.
+//     (muncul di laporan → centang + tanggal entri TERAKHIR customer itu.)
+//   - Kalau customer sudah muncul di Laporan Progress SHIPMENT → baris
+//     di-LOCK (tidak bisa diedit lagi).
+//   - QTY & PAKET dihitung live dari order asal (exclude aksesoris);
+//     fallback ke snapshot yang tersimpan saat item ditambah.
 //
-// Baris = work_order (1 order ≈ 1 WO). Dikelompokkan per tanggal DEADLINE
-// (batch), hanya WO yang deadline-nya di rentang [from, to].
+// Juga mengembalikan `candidates` = daftar WO yang bisa dimasukkan ke batch
+// (dipakai autocomplete "Tambah Customer").
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-// Urutan kolom proses kiri→kanan + pemetaan ke production_stages.nama.
-const DISPLAY_STAGES: { key: string; label: string; stageName: string }[] = [
-  { key: 'layout',    label: 'LAYOUT',         stageName: 'Printing Layout' },
-  { key: 'print',     label: 'PRINT',          stageName: 'Printing Process' },
-  { key: 'press',     label: 'PRESS',          stageName: 'Sublim Press' },
-  { key: 'cutting',   label: 'CUTTING',        stageName: 'Fabric Cutting' },
-  { key: 'sewing',    label: 'SEWING',         stageName: 'Sewing' },
-  { key: 'finishing', label: 'FINISHING',      stageName: 'Finishing' },
-  { key: 'shipment',  label: 'SHIPMENT READY', stageName: 'Shipment' },
+// Kolom proses kiri→kanan. type 'manual' = tanggal diinput PPIC; 'auto' =
+// dihitung dari laporan progress.
+const COLUMNS: { key: string; label: string; type: 'manual' | 'auto'; col?: string }[] = [
+  { key: 'layout',    label: 'LAYOUT',         type: 'manual', col: 'tgl_layout' },
+  { key: 'print',     label: 'PRINT',          type: 'manual', col: 'tgl_print' },
+  { key: 'press',     label: 'PRESS',          type: 'manual', col: 'tgl_press' },
+  { key: 'cutting',   label: 'CUTTING',        type: 'manual', col: 'tgl_cutting' },
+  { key: 'sewing',    label: 'SEWING',         type: 'manual', col: 'tgl_sewing' },
+  { key: 'finishing', label: 'FINISHING',      type: 'auto' },
+  { key: 'shipment',  label: 'SHIPMENT READY', type: 'auto' },
 ];
-const APPROVAL_DESIGN_STAGE = 'Approval Design';
 
-interface WoRow {
-  id: number;
-  no_wo: string | null;
-  order_id: number;
-  customer_nama: string | null;
-  paket: string | null;
-  jumlah: number | null;
-  deadline: string | Date | null;
-  status: string | null;
+interface BatchRow { id: number; nama: string | null; tanggal: string | Date | null; urutan: number | null; }
+interface ItemRow {
+  id: number; batch_id: number; wo_id: number | null; order_id: number | null;
+  customer_nama: string | null; paket: string | null; qty: number | null;
+  tgl_layout: string | Date | null; tgl_print: string | Date | null; tgl_press: string | Date | null;
+  tgl_cutting: string | Date | null; tgl_sewing: string | Date | null; urutan: number | null;
 }
-interface OrderRow {
-  id: number;
-  no_order: string | null;
-  pilihan_paket: string | null;
-  tanggal_acc_proofing: string | Date | null;
-  deadline_lock: string | Date | null;
-  estimasi_deadline: string | Date | null;
-}
-interface StageRow { id: number; nama: string; }
-interface WpRow {
-  work_order_id: number;
-  stage_id: number;
-  status: string | null;
-  started_at: string | Date | null;
-  completed_at: string | Date | null;
-}
-interface ItemRow { order_id: number; paket_nama: string | null; qty: number | null; }
+interface WoRow { id: number; no_wo: string | null; order_id: number | null; customer_nama: string | null; paket: string | null; jumlah: number | null; status: string | null; }
+interface OiRow { order_id: number; paket_nama: string | null; qty: number | null; }
+interface ProgRow { customer: string | null; tanggal: string | Date | null; }
 
-// Tanggal WIB dari sebuah timestamp DB. Sama persis dengan konversi di
-// Laporan Produksi Harian supaya tanggal selesai konsisten di semua menu.
-function wibDate(value: unknown): string {
-  if (!value) return '';
-  const d = new Date(value as string);
-  if (isNaN(d.getTime())) return String(value).slice(0, 10);
-  try { return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }
-  catch { return String(value).slice(0, 10); }
-}
-// Tanggal (YYYY-MM-DD) dari nilai DATE/DATETIME/string apa pun — untuk
-// deadline (yang disimpan sbg DATE, tanpa jam) pakai parsing literal supaya
-// tidak bergeser karena timezone.
+// YYYY-MM-DD dari DATE/DATETIME/string apa pun, tanpa geser timezone.
 function dateOnly(value: unknown): string {
   if (!value) return '';
   if (value instanceof Date) {
@@ -85,232 +60,151 @@ function dateOnly(value: unknown): string {
   if (isNaN(d.getTime())) return '';
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-function todayWIB(): string {
-  try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); }
-  catch {
-    const n = new Date();
-    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-  }
-}
+// Normalisasi nama customer untuk pencocokan ke laporan progress (teks bebas).
+const normCust = (s: unknown) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 const norm = (s: string) => s.toLowerCase().trim();
 
-export async function GET(req: NextRequest) {
+// Map normalizedCustomer → tanggal entri TERAKHIR di sebuah laporan progress.
+function latestDateByCustomer(rows: ProgRow[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const r of rows) {
+    const key = normCust(r.customer);
+    if (!key) continue;
+    const d = dateOnly(r.tanggal);
+    if (!d) { if (!m.has(key)) m.set(key, ''); continue; }
+    const cur = m.get(key);
+    if (!cur || d > cur) m.set(key, d);
+  }
+  return m;
+}
+
+export async function GET(_req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const from = dateOnly(searchParams.get('from') || '');
-    const to = dateOnly(searchParams.get('to') || '');
-
-    const [wos, orders, stages, barangCs, holidayRows] = await Promise.all([
-      query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, deadline, status FROM work_orders'),
-      query<OrderRow>('SELECT id, no_order, pilihan_paket, tanggal_acc_proofing, deadline_lock, estimasi_deadline FROM orders'),
-      query<StageRow>('SELECT id, nama FROM production_stages'),
+    const [batches, items, wos, orderItems, barangCs, steam, finishing, shipment] = await Promise.all([
+      query<BatchRow>('SELECT id, nama, tanggal, urutan FROM ppic_batch').catch(() => []),
+      query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, urutan FROM ppic_batch_item').catch(() => []),
+      query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, status FROM work_orders'),
+      query<OiRow>('SELECT order_id, paket_nama, qty FROM order_items').catch(() => []),
       query<{ nama: string; hitung_qty: number | null }>('SELECT nama, hitung_qty FROM barang_cs').catch(() => []),
-      query<{ tanggal: string | Date }>('SELECT tanggal FROM libur_nasional').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_steam').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_finishing').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_shipment').catch(() => []),
     ]);
-
-    // Set libur nasional (YYYY-MM-DD) untuk perhitungan hari kerja.
-    const holidays = new Set<string>();
-    for (const h of holidayRows) {
-      const d = dateOnly(h.tanggal);
-      if (d) holidays.add(d);
-    }
-
-    // Peta nama stage → id (untuk 7 proses + Approval Design).
-    const stageIdByName = new Map<string, number>();
-    for (const s of stages) stageIdByName.set(norm(s.nama), s.id);
-    const displayStageIds = DISPLAY_STAGES.map(d => ({
-      ...d,
-      stageId: stageIdByName.get(norm(d.stageName)),
-    }));
-    const approvalDesignId = stageIdByName.get(norm(APPROVAL_DESIGN_STAGE));
-
-    const orderById = new Map<number, OrderRow>();
-    for (const o of orders) orderById.set(Number(o.id), o);
 
     const aksesorisSet = buildAksesorisSet(
       (barangCs as { nama: string; hitung_qty: number | null }[]).map(b => ({ nama: b.nama, hitung_qty: b.hitung_qty ?? 1 }))
     );
 
-    // 1) Hitung deadline tiap WO, filter yang masuk rentang.
-    type Cand = { wo: WoRow; order: OrderRow | null; deadline: string };
-    const candidates: Cand[] = [];
-    for (const wo of wos) {
-      const order = orderById.get(Number(wo.order_id)) || null;
-      let deadline = '';
-      if (order) {
-        deadline = computeDeadlineLock({
-          pilihanPaket: order.pilihan_paket,
-          tanggalAccProofing: order.tanggal_acc_proofing,
-          deadlineLock: order.deadline_lock,
-          holidays,
-          isJaket: hasJaket([order.pilihan_paket, wo.paket]),
-        });
-      }
-      if (!deadline) deadline = dateOnly(order?.estimasi_deadline) || dateOnly(wo.deadline);
-      if (!deadline) continue; // tanpa deadline tidak bisa dijadwalkan
-      if (from && deadline < from) continue;
-      if (to && deadline > to) continue;
-      candidates.push({ wo, order, deadline });
-    }
-
-    if (candidates.length === 0) {
-      return NextResponse.json({
-        success: true, from, to,
-        stages: displayStageIds.map(d => ({ key: d.key, label: d.label, stageId: d.stageId ?? null })),
-        batches: [], totalWo: 0, totalQty: 0,
-      });
-    }
-
-    // 2) Ambil wo_progress + order_items hanya untuk kandidat.
-    const woIds = candidates.map(c => Number(c.wo.id));
-    const orderIds = Array.from(new Set(candidates.map(c => Number(c.wo.order_id)).filter(Boolean)));
-    const woPh = woIds.map(() => '?').join(',');
-    const ordPh = orderIds.map(() => '?').join(',');
-
-    const [progress, items] = await Promise.all([
-      woIds.length
-        ? query<WpRow>(
-            `SELECT work_order_id, stage_id, status, started_at, completed_at FROM wo_progress WHERE work_order_id IN (${woPh})`,
-            woIds
-          )
-        : Promise.resolve([] as WpRow[]),
-      orderIds.length
-        ? query<ItemRow>(
-            `SELECT order_id, paket_nama, qty FROM order_items WHERE order_id IN (${ordPh})`,
-            orderIds
-          )
-        : Promise.resolve([] as ItemRow[]),
-    ]);
-
-    // Progress per WO: Map<woId, Map<stageId, WpRow>>.
-    const progByWo = new Map<number, Map<number, WpRow>>();
-    for (const p of progress) {
-      const wid = Number(p.work_order_id);
-      if (!progByWo.has(wid)) progByWo.set(wid, new Map());
-      progByWo.get(wid)!.set(Number(p.stage_id), p);
-    }
-    // Item per order (untuk qty exclude aksesoris + fallback paket).
-    const itemsByOrder = new Map<number, ItemRow[]>();
-    for (const it of items) {
+    // Qty per order (exclude aksesoris) + daftar paket utama per order.
+    const itemsByOrder = new Map<number, OiRow[]>();
+    for (const it of orderItems) {
       const oid = Number(it.order_id);
+      if (!oid) continue;
       if (!itemsByOrder.has(oid)) itemsByOrder.set(oid, []);
       itemsByOrder.get(oid)!.push(it);
     }
-
-    const tWIB = todayWIB();
-
-    // 3) Bangun baris per WO.
-    type ProcCell = { tgl: string; done: boolean; late: boolean; na: boolean };
-    type JadwalRow = {
-      woId: number; orderId: number; noWo: string; noOrder: string;
-      customer: string; paket: string; qty: number; deadline: string;
-      proc: Record<string, ProcCell>;
-    };
-
-    const rows: JadwalRow[] = candidates.map(({ wo, order, deadline }) => {
-      const oid = Number(wo.order_id);
-      const oItems = itemsByOrder.get(oid) || [];
-
-      // Qty = total order_items TANPA aksesoris (konvensi sama dgn Work
-      // Orders / Tracking). Fallback ke work_orders.jumlah kalau item kosong.
-      let qty = 0;
-      if (oItems.length > 0) {
-        qty = sumQtyExcludingAksesoris(
-          oItems.map(it => ({ paket_nama: it.paket_nama || '', qty: Number(it.qty) || 0 })),
-          aksesorisSet
-        );
-      } else {
-        qty = Number(wo.jumlah) || 0;
-      }
-
-      // Paket = work_orders.paket; fallback ke daftar paket utama (bukan
-      // aksesoris) dari order_items.
-      let paket = String(wo.paket || '').trim();
-      if (!paket && oItems.length > 0) {
-        const names = Array.from(new Set(
-          oItems
-            .map(it => String(it.paket_nama || '').trim())
-            .filter(n => n && !aksesorisSet.has(norm(n)))
-        ));
-        paket = names.join(', ');
-      }
-
-      const woProg = progByWo.get(Number(wo.id)) || new Map<number, WpRow>();
-
-      // Target SLA per tahap dari tanggal mulai Approval Design (WIB).
-      let adStart = '';
-      if (approvalDesignId != null) {
-        const ad = woProg.get(approvalDesignId);
-        if (ad) adStart = wibDate(ad.started_at) || wibDate(ad.completed_at);
-      }
-      const targets = adStart ? computeStageTargets(adStart, holidays) : {};
-
-      const proc: Record<string, ProcCell> = {};
-      for (const ds of displayStageIds) {
-        if (ds.stageId == null) {
-          proc[ds.key] = { tgl: '', done: false, late: false, na: true };
-          continue;
-        }
-        const p = woProg.get(ds.stageId);
-        const done = String(p?.status || '').toUpperCase() === 'SELESAI';
-        // TGL = tanggal selesai (completed_at) kalau selesai; kalau sedang
-        // dikerjakan pakai started_at; selain itu kosong.
-        let tgl = '';
-        if (done) tgl = wibDate(p?.completed_at) || wibDate(p?.started_at);
-        else if (p?.started_at) tgl = wibDate(p.started_at);
-
-        // Terlambat vs target SLA tahap ini. Kalau sudah selesai →
-        // bandingkan tgl selesai. Kalau belum selesai → bandingkan hari ini
-        // (overdue tapi belum dikerjakan). Tanpa target (mis. Shipment) =
-        // tidak pernah ditandai terlambat.
-        const target = targets[ds.stageName];
-        let late = false;
-        if (target) {
-          const actual = done ? (tgl || tWIB) : tWIB;
-          late = classifyLate(target, actual) === 'terlambat';
-        }
-        proc[ds.key] = { tgl, done, late, na: false };
-      }
-
-      return {
-        woId: Number(wo.id),
-        orderId: oid,
-        noWo: String(wo.no_wo || ''),
-        noOrder: String(order?.no_order || ''),
-        customer: String(wo.customer_nama || '').trim() || '(Tanpa Nama)',
-        paket,
-        qty,
-        deadline,
-        proc,
-      };
-    });
-
-    // 4) Kelompokkan per tanggal DEADLINE (batch), urut deadline naik.
-    const byDeadline = new Map<string, JadwalRow[]>();
-    for (const r of rows) {
-      if (!byDeadline.has(r.deadline)) byDeadline.set(r.deadline, []);
-      byDeadline.get(r.deadline)!.push(r);
+    const qtyByOrder = new Map<number, number>();
+    const paketByOrder = new Map<number, string>();
+    for (const [oid, its] of itemsByOrder.entries()) {
+      qtyByOrder.set(oid, sumQtyExcludingAksesoris(
+        its.map(it => ({ paket_nama: it.paket_nama || '', qty: Number(it.qty) || 0 })), aksesorisSet
+      ));
+      const names = Array.from(new Set(
+        its.map(it => String(it.paket_nama || '').trim()).filter(n => n && !aksesorisSet.has(norm(n)))
+      ));
+      paketByOrder.set(oid, names.join(', '));
     }
-    const batches = Array.from(byDeadline.entries())
-      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-      .map(([deadline, rs]) => {
-        rs.sort((a, b) => a.customer.localeCompare(b.customer, 'id'));
-        return {
-          deadline,
-          rows: rs,
-          totalQty: rs.reduce((s, r) => s + (Number(r.qty) || 0), 0),
-        };
+
+    const woById = new Map<number, WoRow>();
+    for (const w of wos) woById.set(Number(w.id), w);
+
+    // Resolusi qty/paket/customer sebuah item (live dari order; fallback snapshot).
+    function resolve(item: { wo_id: number | null; order_id: number | null; customer_nama: string | null; paket: string | null; qty: number | null }) {
+      const wo = item.wo_id != null ? woById.get(Number(item.wo_id)) : undefined;
+      const orderId = Number(item.order_id ?? wo?.order_id ?? 0) || 0;
+      const customer = String(wo?.customer_nama || item.customer_nama || '').trim();
+      let qty = 0;
+      if (orderId && qtyByOrder.has(orderId)) qty = qtyByOrder.get(orderId)!;
+      else if (item.qty != null) qty = Number(item.qty) || 0;
+      else qty = Number(wo?.jumlah) || 0;
+      let paket = String(wo?.paket || item.paket || '').trim();
+      if (!paket && orderId && paketByOrder.get(orderId)) paket = paketByOrder.get(orderId)!;
+      return { orderId, customer, qty, paket };
+    }
+
+    const steamMap = latestDateByCustomer(steam);
+    const finishingMap = latestDateByCustomer(finishing);
+    const shipmentMap = latestDateByCustomer(shipment);
+
+    // Item per batch.
+    const itemsByBatch = new Map<number, ItemRow[]>();
+    for (const it of items) {
+      const bid = Number(it.batch_id);
+      if (!itemsByBatch.has(bid)) itemsByBatch.set(bid, []);
+      itemsByBatch.get(bid)!.push(it);
+    }
+
+    type ProcCell = { tgl: string; done: boolean; auto: boolean };
+    let totalWo = 0;
+    let grandQty = 0;
+
+    const outBatches = (batches as BatchRow[])
+      .slice()
+      .sort((a, b) => (Number(a.urutan) - Number(b.urutan)) || (Number(a.id) - Number(b.id)))
+      .map(b => {
+        const its = (itemsByBatch.get(Number(b.id)) || [])
+          .slice()
+          .sort((x, y) => (Number(x.urutan) - Number(y.urutan)) || (Number(x.id) - Number(y.id)));
+        const rows = its.map(it => {
+          const { orderId, customer, qty, paket } = resolve(it);
+          const ckey = normCust(customer);
+          const locked = ckey ? shipmentMap.has(ckey) : false;
+          const proc: Record<string, ProcCell> = {};
+          for (const c of COLUMNS) {
+            if (c.type === 'manual') {
+              const tgl = dateOnly((it as unknown as Record<string, unknown>)[c.col as string]);
+              proc[c.key] = { tgl, done: !!tgl, auto: false };
+            } else if (c.key === 'finishing') {
+              const d = ckey ? steamMap.get(ckey) : undefined;
+              proc[c.key] = { tgl: d || '', done: d !== undefined, auto: true };
+            } else { // shipment
+              const d = ckey ? finishingMap.get(ckey) : undefined;
+              proc[c.key] = { tgl: d || '', done: d !== undefined, auto: true };
+            }
+          }
+          return {
+            id: Number(it.id),
+            woId: it.wo_id != null ? Number(it.wo_id) : null,
+            orderId: orderId || null,
+            customer: customer || '(Tanpa Nama)',
+            paket, qty, locked, proc,
+          };
+        });
+        const totalQty = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+        totalWo += rows.length;
+        grandQty += totalQty;
+        return { id: Number(b.id), nama: String(b.nama || ''), tanggal: dateOnly(b.tanggal), urutan: Number(b.urutan) || 0, rows, totalQty };
       });
 
-    const totalQty = rows.reduce((s, r) => s + (Number(r.qty) || 0), 0);
+    // Kandidat WO untuk "Tambah Customer" (exclude SELESAI / dibatalkan).
+    const candidates = (wos as WoRow[])
+      .filter(w => {
+        const st = String(w.status || '').toUpperCase();
+        return st !== 'SELESAI' && st !== 'DIBATALKAN' && st !== 'CANCELED' && st !== 'CANCELLED';
+      })
+      .map(w => {
+        const { orderId, customer, qty, paket } = resolve({ wo_id: w.id, order_id: w.order_id, customer_nama: w.customer_nama, paket: w.paket, qty: w.jumlah });
+        return { woId: Number(w.id), orderId: orderId || null, noWo: String(w.no_wo || ''), customer: customer || '(Tanpa Nama)', paket, qty };
+      })
+      .sort((a, b) => a.customer.localeCompare(b.customer, 'id') || a.noWo.localeCompare(b.noWo));
 
     return NextResponse.json({
       success: true,
-      from, to,
-      stages: displayStageIds.map(d => ({ key: d.key, label: d.label, stageId: d.stageId ?? null })),
-      batches,
-      totalWo: rows.length,
-      totalQty,
+      stages: COLUMNS.map(c => ({ key: c.key, label: c.label, type: c.type })),
+      batches: outBatches,
+      candidates,
+      totalWo,
+      totalQty: grandQty,
     });
   } catch (err) {
     console.error('Jadwal PPIC error:', err);

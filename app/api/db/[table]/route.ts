@@ -72,6 +72,8 @@ const ALLOWED_TABLES: Record<string, { columns: string; searchCols?: string[]; f
   merch_design:      { columns: '*', searchCols: ['no_order', 'nama_customer', 'pic_cs'], filterCols: ['id', 'no_order'] },
   merch_proofing:    { columns: '*', searchCols: ['no_order'], filterCols: ['id', 'no_order'] },
   merch_job_ticket:  { columns: '*', searchCols: ['no_order'], filterCols: ['id', 'no_order'] },
+  ppic_batch:        { columns: '*', filterCols: ['id'] },
+  ppic_batch_item:   { columns: '*', filterCols: ['id', 'batch_id'] },
 };
 
 // JOIN clauses for tables with relations

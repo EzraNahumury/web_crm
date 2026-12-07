@@ -2213,6 +2213,51 @@ const MIGRATIONS: Migration[] = [
         "WHERE o.`bukti_uploaded` = 1 AND o.`dp_produksi_bukti_at` = ''",
     ],
   },
+  {
+    // Jadwal PPIC MANUAL. Vina (PPIC) bikin batch sendiri lalu masukin
+    // customer (dipilih dari CS Order/WO) per batch.
+    //   ppic_batch       : batch yang dibuat PPIC (nama + tanggal opsional).
+    //   ppic_batch_item  : customer dalam batch. Tanggal proses awal
+    //     (layout/print/press/cutting/sewing) DIINPUT MANUAL di sini —
+    //     TIDAK menyentuh wo_progress (ini sheet perencanaan, bukan tracking).
+    //     Kolom FINISHING & SHIPMENT READY + status LOCK TIDAK disimpan di sini;
+    //     dihitung runtime dari Laporan Progress (steam→finishing,
+    //     finishing→shipment, shipment→lock) by nama customer.
+    //   wo_id/order_id   : referensi WO asal (buat recompute qty/paket live).
+    // FK ON DELETE CASCADE: hapus batch → item ikut terhapus.
+    name: '111_ppic_jadwal_manual',
+    up: [
+      "CREATE TABLE IF NOT EXISTS `ppic_batch` (" +
+        "`id` INT UNSIGNED NOT NULL AUTO_INCREMENT," +
+        "`nama` VARCHAR(255) NOT NULL DEFAULT ''," +
+        "`tanggal` DATE NULL," +
+        "`urutan` INT NOT NULL DEFAULT 0," +
+        "`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
+        "`updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP," +
+        "PRIMARY KEY (`id`)" +
+      ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+      "CREATE TABLE IF NOT EXISTS `ppic_batch_item` (" +
+        "`id` INT UNSIGNED NOT NULL AUTO_INCREMENT," +
+        "`batch_id` INT UNSIGNED NOT NULL," +
+        "`wo_id` INT UNSIGNED NULL," +
+        "`order_id` INT UNSIGNED NULL," +
+        "`customer_nama` VARCHAR(255) NOT NULL DEFAULT ''," +
+        "`paket` VARCHAR(255) NULL," +
+        "`qty` INT NULL," +
+        "`tgl_layout` DATE NULL," +
+        "`tgl_print` DATE NULL," +
+        "`tgl_press` DATE NULL," +
+        "`tgl_cutting` DATE NULL," +
+        "`tgl_sewing` DATE NULL," +
+        "`urutan` INT NOT NULL DEFAULT 0," +
+        "`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
+        "`updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP," +
+        "PRIMARY KEY (`id`)," +
+        "KEY `idx_ppic_item_batch` (`batch_id`)," +
+        "CONSTRAINT `fk_ppic_item_batch` FOREIGN KEY (`batch_id`) REFERENCES `ppic_batch` (`id`) ON DELETE CASCADE" +
+      ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {

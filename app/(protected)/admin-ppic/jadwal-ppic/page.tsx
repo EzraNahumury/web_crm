@@ -1,20 +1,26 @@
 'use client';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import DateRangePicker, { today, daysAgo, shiftDate, formatPeriod } from '../../laporan/date-range-picker';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { dbCreate, dbUpdate, dbDelete } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
 
-type ProcCell = { tgl: string; done: boolean; late: boolean; na: boolean };
+type ProcCell = { tgl: string; done: boolean; auto: boolean };
 type JadwalRow = {
-  woId: number; orderId: number; noWo: string; noOrder: string;
-  customer: string; paket: string; qty: number; deadline: string;
+  id: number; woId: number | null; orderId: number | null;
+  customer: string; paket: string; qty: number; locked: boolean;
   proc: Record<string, ProcCell>;
 };
-type Batch = { deadline: string; rows: JadwalRow[]; totalQty: number };
-type StageDef = { key: string; label: string; stageId: number | null };
-type SaveTgl = (woId: number, stageId: number, tgl: string, done: boolean) => void;
+type Batch = { id: number; nama: string; tanggal: string; urutan: number; rows: JadwalRow[]; totalQty: number };
+type StageDef = { key: string; label: string; type: 'manual' | 'auto' };
+type Candidate = { woId: number; orderId: number | null; noWo: string; customer: string; paket: string; qty: number };
+
+// key kolom manual → nama field di ppic_batch_item.
+const COL_FIELD: Record<string, string> = {
+  layout: 'tgl_layout', print: 'tgl_print', press: 'tgl_press', cutting: 'tgl_cutting', sewing: 'tgl_sewing',
+};
 
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const MFULL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 function parseISO(s: string): Date | null {
   if (!s) return null;
@@ -22,42 +28,39 @@ function parseISO(s: string): Date | null {
   if (!m) return null;
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
-// "5 Nov" — tanggal pendek untuk sel proses.
 function fmtShort(iso: string): string {
   const d = parseISO(iso);
   if (!d) return '';
   return `${d.getDate()} ${MONTHS_ID[d.getMonth()]}`;
 }
-// "Rabu, 5 November 2026" — judul batch.
 function fmtLong(iso: string): string {
   const d = parseISO(iso);
   if (!d) return iso;
-  const MFULL = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   return `${DAYS_ID[d.getDay()]}, ${d.getDate()} ${MFULL[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 export default function JadwalPpicPage() {
-  const [from, setFrom] = useState(daysAgo(7));
-  const [to, setTo] = useState(shiftDate(today(), 21));
   const [batches, setBatches] = useState<Batch[]>([]);
   const [stages, setStages] = useState<StageDef[]>([]);
+  const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [totalWo, setTotalWo] = useState(0);
   const [totalQty, setTotalQty] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [newNama, setNewNama] = useState('');
+  const [newTanggal, setNewTanggal] = useState('');
+  const [creating, setCreating] = useState(false);
   const toast = useToast();
 
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const qs = new URLSearchParams();
-      if (from) qs.set('from', from);
-      if (to) qs.set('to', to);
-      const res = await fetch(`/api/admin-ppic/jadwal?${qs.toString()}`);
+      const res = await fetch('/api/admin-ppic/jadwal');
       const json = await res.json();
       if (!json.success) throw new Error(json.error || 'Gagal memuat data');
       setBatches(json.batches || []);
       setStages(json.stages || []);
+      setCandidates(json.candidates || []);
       setTotalWo(Number(json.totalWo) || 0);
       setTotalQty(Number(json.totalQty) || 0);
       setError('');
@@ -66,7 +69,7 @@ export default function JadwalPpicPage() {
     } finally {
       setLoading(false);
     }
-  }, [from, to]);
+  }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
   useEffect(() => {
@@ -75,23 +78,25 @@ export default function JadwalPpicPage() {
     return () => window.removeEventListener('focus', onFocus);
   }, [fetchData]);
 
-  // Update tanggal satu proses (klik TGL → date picker) → wo_progress.
-  const saveTgl = useCallback<SaveTgl>(async (woId, stageId, tgl, done) => {
+  async function createBatch() {
+    if (!newNama.trim()) { toast.warning('Validasi', 'Isi nama batch dulu.'); return; }
+    setCreating(true);
     try {
-      const res = await fetch('/api/admin-ppic/update-tgl', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ work_order_id: woId, stage_id: stageId, tgl, done }),
-      });
-      const j = await res.json();
-      if (!j.success) throw new Error(j.error || 'Gagal update tanggal');
-      toast.success('Tanggal diperbarui', `Tersimpan ${tgl}.`);
+      await dbCreate('ppic_batch', { nama: newNama.trim(), tanggal: newTanggal || null, urutan: batches.length });
+      setNewNama(''); setNewTanggal('');
+      toast.success('Batch dibuat', `Batch "${newNama.trim()}" ditambahkan.`);
       await fetchData();
-    } catch (e) {
-      toast.error('Gagal update tanggal', String(e instanceof Error ? e.message : e));
-    }
-  }, [fetchData, toast]);
+    } catch (e) { toast.error('Gagal', String(e)); }
+    setCreating(false);
+  }
 
-  // Export Excel — satu sheet, per batch (deadline) dengan kolom proses.
+  const lockedCount = useMemo(() => {
+    let n = 0;
+    for (const b of batches) for (const r of b.rows) if (r.locked) n++;
+    return n;
+  }, [batches]);
+
+  // Export Excel — satu sheet, per batch.
   const exportExcel = useCallback(async () => {
     if (batches.length === 0) return;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -107,13 +112,12 @@ export default function JadwalPpicPage() {
 
     aoa.push([{ v: 'JADWAL PPIC — PRODUCTION SCHEDULE', s: { font: { bold: true, sz: 14 } } }]);
     merges.push({ s: { r: 0, c: 0 }, e: { r: 0, c: COLS - 1 } });
-    aoa.push([{ v: `Periode deadline: ${from} s/d ${to}`, s: { font: { sz: 10, color: { rgb: '64748B' } } } }]);
-    merges.push({ s: { r: 1, c: 0 }, e: { r: 1, c: COLS - 1 } });
     aoa.push([]);
 
     for (const b of batches) {
       const r0 = aoa.length;
-      aoa.push([{ v: `DEADLINE: ${fmtLong(b.deadline)}  ·  ${b.rows.length} WO · ${b.totalQty} pcs`, s: dateStyle }]);
+      const title = `BATCH: ${b.nama}${b.tanggal ? `  ·  ${fmtLong(b.tanggal)}` : ''}  ·  ${b.rows.length} customer · ${b.totalQty} pcs`;
+      aoa.push([{ v: title, s: dateStyle }]);
       merges.push({ s: { r: r0, c: 0 }, e: { r: r0, c: COLS - 1 } });
 
       const hr = aoa.length;
@@ -130,11 +134,11 @@ export default function JadwalPpicPage() {
 
       b.rows.forEach((r, i) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const row: any[] = [i + 1, r.customer, r.qty, r.paket];
+        const row: any[] = [i + 1, `${r.customer}${r.locked ? ' 🔒' : ''}`, r.qty, r.paket];
         for (const s of stages) {
           const c = r.proc[s.key];
-          if (!c || c.na) { row.push(''); row.push(''); }
-          else { row.push(c.tgl ? fmtShort(c.tgl) : ''); row.push((c.done ? '✓' : '') + (c.late ? ' ⏰' : '')); }
+          if (!c) { row.push(''); row.push(''); }
+          else { row.push(c.tgl ? fmtShort(c.tgl) : ''); row.push(c.done ? '✓' : ''); }
         }
         aoa.push(row);
       });
@@ -151,18 +155,8 @@ export default function JadwalPpicPage() {
     ws['!cols'] = [{ wch: 5 }, { wch: 28 }, { wch: 7 }, { wch: 30 }, ...stages.flatMap(() => [{ wch: 9 }, { wch: 9 }])];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Jadwal PPIC');
-    XLSX.writeFile(wb, `Jadwal-PPIC-${from}_${to}.xlsx`);
-  }, [batches, stages, from, to]);
-
-  const periode = formatPeriod(from, to);
-  // Jumlah WO yang punya proses terlambat (indikator ringkas).
-  const lateCount = useMemo(() => {
-    let n = 0;
-    for (const b of batches) for (const r of b.rows) {
-      if (Object.values(r.proc).some(c => c.late)) n++;
-    }
-    return n;
-  }, [batches]);
+    XLSX.writeFile(wb, `Jadwal-PPIC-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  }, [batches, stages]);
 
   if (loading) return (
     <div className="space-y-4">
@@ -176,7 +170,7 @@ export default function JadwalPpicPage() {
       {/* Hero */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-indigo-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500/25 to-indigo-500/5 border border-indigo-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -185,26 +179,48 @@ export default function JadwalPpicPage() {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Jadwal PPIC</h1>
-              <p className="text-[13px] text-slate-300 mt-0.5">
-                Production Schedule — alur proses produksi per customer · <span className="text-white font-medium">{periode}</span>
-              </p>
+              <p className="text-[13px] text-slate-300 mt-0.5">Production Schedule — batch & customer diatur manual oleh PPIC</p>
             </div>
           </div>
-          <DateRangePicker from={from} to={to} onFromChange={setFrom} onToChange={setTo} onExport={exportExcel} />
+          <button onClick={exportExcel} disabled={batches.length === 0}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-green-300 border border-green-500/25 bg-green-500/10 hover:bg-green-500/15 disabled:opacity-40 px-3 py-2 rounded-xl transition-colors shrink-0"
+            title="Download Excel jadwal">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+            Export Excel
+          </button>
         </div>
-        <p className="relative mt-2 text-[11px] text-slate-400/80">
-          Dikelompokkan per tanggal <strong className="text-slate-200">DEADLINE</strong>. Nama customer, qty &amp; paket otomatis dari CS Order; TGL
-          &amp; checklist tiap proses otomatis dari Laporan Progress Produksi. Tanda{' '}
-          <span className="text-amber-300 font-medium">⏰</span> = proses terlambat vs target SLA tahap. Qty sudah mengecualikan aksesoris.
+        <p className="relative mt-3 text-[11px] text-slate-400/80 leading-relaxed">
+          Kolom <strong className="text-slate-200">Layout–Sewing</strong> = tanggal target diisi manual (klik tanggal). Kolom{' '}
+          <strong className="text-sky-300">FINISHING</strong> otomatis dari Laporan Progress <strong>Steam</strong>;{' '}
+          <strong className="text-sky-300">SHIPMENT READY</strong> otomatis dari Laporan Progress <strong>Finishing</strong>.
+          Begitu customer masuk Laporan Progress <strong>Shipment</strong> → baris <strong className="text-amber-300">terkunci</strong> (🔒) tak bisa diedit.
         </p>
       </div>
 
       {/* Ringkasan */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Stat label="Total WO" value={totalWo.toLocaleString('id-ID')} color="text-white" />
+        <Stat label="Total Customer" value={totalWo.toLocaleString('id-ID')} color="text-white" />
         <Stat label="Total Qty (pcs)" value={totalQty.toLocaleString('id-ID')} color="text-emerald-400" />
         <Stat label="Jumlah Batch" value={batches.length.toLocaleString('id-ID')} color="text-indigo-300" />
-        <Stat label="WO Ada Terlambat" value={lateCount.toLocaleString('id-ID')} color={lateCount > 0 ? 'text-amber-400' : 'text-slate-300'} />
+        <Stat label="Baris Terkunci" value={lockedCount.toLocaleString('id-ID')} color={lockedCount > 0 ? 'text-amber-400' : 'text-slate-300'} />
+      </div>
+
+      {/* Buat Batch */}
+      <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-4 sm:p-5">
+        <p className="text-sm font-semibold text-white mb-3">Buat Batch Baru</p>
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input value={newNama} onChange={e => setNewNama(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') createBatch(); }}
+            placeholder="Nama batch — mis. Batch 1 / Kirim 20 Des"
+            className="flex-1 bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500/40" />
+          <input type="date" value={newTanggal} onChange={e => setNewTanggal(e.target.value)} title="Tanggal batch (opsional)"
+            className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-indigo-500/40 date-input" />
+          <button onClick={createBatch} disabled={creating}
+            className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors shadow-lg shadow-indigo-500/20">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.25}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+            {creating ? '...' : 'Tambah Batch'}
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -216,12 +232,12 @@ export default function JadwalPpicPage() {
           <svg className="w-12 h-12 mx-auto text-slate-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
           </svg>
-          <p className="text-sm text-slate-500">Tidak ada WO dengan deadline di rentang ini. Ubah rentang tanggal di atas.</p>
+          <p className="text-sm text-slate-500">Belum ada batch. Buat batch dulu di atas, lalu tambahkan customer.</p>
         </div>
       ) : (
         <div className="space-y-6">
           {batches.map((batch, bi) => (
-            <BatchTable key={batch.deadline} batch={batch} stages={stages} index={bi + 1} onSaveTgl={saveTgl} />
+            <BatchCard key={batch.id} batch={batch} stages={stages} candidates={candidates} index={bi + 1} onChanged={fetchData} />
           ))}
         </div>
       )}
@@ -238,24 +254,95 @@ function Stat({ label, value, color }: { label: string; value: string; color: st
   );
 }
 
-function BatchTable({ batch, stages, index, onSaveTgl }: { batch: Batch; stages: StageDef[]; index: number; onSaveTgl: SaveTgl }) {
+function BatchCard({ batch, stages, candidates, index, onChanged }: {
+  batch: Batch; stages: StageDef[]; candidates: Candidate[]; index: number; onChanged: () => void;
+}) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [nama, setNama] = useState(batch.nama);
+  const [tanggal, setTanggal] = useState(batch.tanggal);
+  const [adding, setAdding] = useState(false);
+
+  async function saveBatch() {
+    if (!nama.trim()) { toast.warning('Validasi', 'Nama batch tidak boleh kosong.'); return; }
+    try {
+      await dbUpdate('ppic_batch', batch.id, { nama: nama.trim(), tanggal: tanggal || null });
+      setEditing(false);
+      toast.success('Tersimpan', 'Batch diperbarui.');
+      onChanged();
+    } catch (e) { toast.error('Gagal', String(e)); }
+  }
+  async function deleteBatch() {
+    const yes = await toast.confirm({
+      title: 'Hapus Batch?',
+      message: `Batch "${batch.nama}" beserta ${batch.rows.length} customer di dalamnya akan dihapus permanen.`,
+      type: 'danger', confirmText: 'Ya, Hapus',
+    });
+    if (!yes) return;
+    try { await dbDelete('ppic_batch', batch.id); toast.success('Dihapus', 'Batch dihapus.'); onChanged(); }
+    catch (e) { toast.error('Gagal', String(e)); }
+  }
+  async function addCustomer(c: Candidate) {
+    if (batch.rows.some(r => r.woId === c.woId)) { toast.warning('Sudah ada', `${c.customer} sudah ada di batch ini.`); return; }
+    try {
+      await dbCreate('ppic_batch_item', {
+        batch_id: batch.id, wo_id: c.woId, order_id: c.orderId, customer_nama: c.customer,
+        paket: c.paket || null, qty: c.qty || 0, urutan: batch.rows.length,
+      });
+      toast.success('Ditambahkan', `${c.customer} masuk batch.`);
+      setAdding(false);
+      onChanged();
+    } catch (e) { toast.error('Gagal', String(e)); }
+  }
+  async function deleteItem(r: JadwalRow) {
+    const yes = await toast.confirm({ title: 'Hapus dari Batch?', message: `${r.customer} akan dikeluarkan dari batch ini.`, type: 'warning', confirmText: 'Ya, Hapus' });
+    if (!yes) return;
+    try { await dbDelete('ppic_batch_item', r.id); toast.success('Dihapus', 'Customer dikeluarkan.'); onChanged(); }
+    catch (e) { toast.error('Gagal', String(e)); }
+  }
+  async function saveManualDate(itemId: number, stageKey: string, tgl: string) {
+    const field = COL_FIELD[stageKey];
+    if (!field) return;
+    try {
+      await dbUpdate('ppic_batch_item', itemId, { [field]: tgl || null });
+      toast.success('Tanggal diperbarui', tgl ? `Tersimpan ${tgl}.` : 'Tanggal dikosongkan.');
+      onChanged();
+    } catch (e) { toast.error('Gagal update tanggal', String(e)); }
+  }
+
   return (
     <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
       {/* Batch header */}
       <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-600/25 to-transparent border-b border-white/[0.08] flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200 bg-indigo-500/20 border border-indigo-400/30 rounded-md px-2 py-1">
-            Batch {index}
-          </span>
-          <span className="text-sm font-semibold text-white">Deadline: {fmtLong(batch.deadline)}</span>
+        {editing ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <input value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama batch"
+              className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500/40" />
+            <input type="date" value={tanggal} onChange={e => setTanggal(e.target.value)}
+              className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500/40 date-input" />
+            <button onClick={saveBatch} className="text-xs font-semibold text-emerald-300 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 px-2.5 py-1 rounded-lg">Simpan</button>
+            <button onClick={() => { setEditing(false); setNama(batch.nama); setTanggal(batch.tanggal); }} className="text-xs text-slate-400 hover:text-white px-2 py-1">Batal</button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200 bg-indigo-500/20 border border-indigo-400/30 rounded-md px-2 py-1">Batch {index}</span>
+            <span className="text-sm font-semibold text-white">{batch.nama || '(Tanpa Nama)'}</span>
+            {batch.tanggal && <span className="text-xs text-slate-300">· {fmtLong(batch.tanggal)}</span>}
+            <button onClick={() => setEditing(true)} title="Edit batch" className="text-slate-400 hover:text-indigo-300 p-1 rounded hover:bg-white/[0.05]">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-slate-300">{batch.rows.length} customer · <span className="text-emerald-300 font-semibold">{batch.totalQty.toLocaleString('id-ID')} pcs</span></span>
+          <button onClick={deleteBatch} title="Hapus batch" className="text-rose-400 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166M18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165" /></svg>
+          </button>
         </div>
-        <span className="text-xs text-slate-300">
-          {batch.rows.length} WO · <span className="text-emerald-300 font-semibold">{batch.totalQty.toLocaleString('id-ID')} pcs</span>
-        </span>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm" style={{ minWidth: 980 }}>
+        <table className="w-full border-collapse text-sm" style={{ minWidth: 1020 }}>
           <thead>
             <tr className="border-b border-white/[0.08]">
               <ThFixed rowSpan={2} className="w-10 text-center">NO</ThFixed>
@@ -264,31 +351,42 @@ function BatchTable({ batch, stages, index, onSaveTgl }: { batch: Batch; stages:
               <ThFixed rowSpan={2} className="text-left min-w-[120px]">PAKET</ThFixed>
               {stages.map(s => (
                 <th key={s.key} colSpan={2}
-                  className="text-[10px] text-slate-300 font-semibold px-2 py-2 uppercase tracking-wider text-center border-l border-white/[0.08] bg-white/[0.02]">
-                  {s.label}
+                  className={`text-[10px] font-semibold px-2 py-2 uppercase tracking-wider text-center border-l border-white/[0.08] ${s.type === 'auto' ? 'text-sky-300 bg-sky-500/[0.06]' : 'text-slate-300 bg-white/[0.02]'}`}>
+                  {s.label}{s.type === 'auto' && <span className="block text-[8px] font-normal text-sky-400/70 normal-case">otomatis</span>}
                 </th>
               ))}
+              <ThFixed rowSpan={2} className="w-12 text-center">·</ThFixed>
             </tr>
             <tr className="border-b border-white/[0.08]">
-              {stages.map(s => (
-                <ThSub key={s.key} />
-              ))}
+              {stages.map(s => <ThSub key={s.key} />)}
             </tr>
           </thead>
           <tbody>
-            {batch.rows.map((r, i) => (
-              <tr key={r.woId} className="border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors">
+            {batch.rows.length === 0 ? (
+              <tr><td colSpan={5 + stages.length * 2} className="px-4 py-8 text-center text-sm text-slate-500">Belum ada customer. Klik "Tambah Customer" di bawah.</td></tr>
+            ) : batch.rows.map((r, i) => (
+              <tr key={r.id} className={`border-b border-white/[0.04] hover:bg-white/[0.02] transition-colors ${r.locked ? 'bg-amber-500/[0.03]' : ''}`}>
                 <td className="px-2 py-2.5 text-center text-slate-500 tabular-nums">{i + 1}</td>
                 <td className="px-3 py-2.5 text-white font-medium">
-                  {r.customer}
-                  {r.noWo && <span className="block text-[10px] text-slate-500 font-normal">{r.noWo}</span>}
+                  <span className="inline-flex items-center gap-1.5">
+                    {r.locked && (
+                      <svg className="w-3.5 h-3.5 text-amber-400 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-label="terkunci"><path fillRule="evenodd" d="M10 1a4 4 0 00-4 4v2H5a2 2 0 00-2 2v7a2 2 0 002 2h10a2 2 0 002-2V9a2 2 0 00-2-2h-1V5a4 4 0 00-4-4zm2 6V5a2 2 0 10-4 0v2h4z" clipRule="evenodd" /></svg>
+                    )}
+                    {r.customer}
+                  </span>
                 </td>
                 <td className="px-2 py-2.5 text-right text-emerald-400 font-semibold tabular-nums">{r.qty.toLocaleString('id-ID')}</td>
                 <td className="px-3 py-2.5 text-slate-300">{r.paket || <span className="text-slate-600">—</span>}</td>
                 {stages.map(s => {
-                  const cell = r.proc[s.key] || { tgl: '', done: false, late: false, na: true };
-                  return <ProcCellView key={s.key} cell={cell} woId={r.woId} stageId={s.stageId} onSave={onSaveTgl} />;
+                  const cell = r.proc[s.key] || { tgl: '', done: false, auto: s.type === 'auto' };
+                  return <ProcCellView key={s.key} cell={cell} locked={r.locked}
+                    onSave={s.type === 'manual' ? (v => saveManualDate(r.id, s.key, v)) : undefined} />;
                 })}
+                <td className="px-1 py-2.5 text-center">
+                  <button onClick={() => deleteItem(r)} title="Keluarkan dari batch" className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -299,34 +397,74 @@ function BatchTable({ batch, stages, index, onSaveTgl }: { batch: Batch; stages:
               <td className="px-2 py-2.5 text-right text-emerald-400 tabular-nums">{batch.totalQty.toLocaleString('id-ID')}</td>
               <td className="px-3 py-2.5" />
               {stages.map(s => <td key={s.key} colSpan={2} className="border-l border-white/[0.06]" />)}
+              <td />
             </tr>
           </tfoot>
         </table>
+      </div>
+
+      {/* Tambah customer */}
+      <div className="px-5 py-3 border-t border-white/[0.06]">
+        {adding ? (
+          <AddCustomerPicker candidates={candidates} existingWoIds={batch.rows.map(r => r.woId)} onPick={addCustomer} onCancel={() => setAdding(false)} />
+        ) : (
+          <button onClick={() => setAdding(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300 border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/15 px-3 py-1.5 rounded-lg transition-colors">
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.25}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+            Tambah Customer
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-function ProcCellView({ cell, woId, stageId, onSave }: { cell: ProcCell; woId: number; stageId: number | null; onSave: SaveTgl }) {
+function AddCustomerPicker({ candidates, existingWoIds, onPick, onCancel }: {
+  candidates: Candidate[]; existingWoIds: (number | null)[]; onPick: (c: Candidate) => void; onCancel: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const boxRef = useRef<HTMLDivElement>(null);
+  const existing = useMemo(() => new Set(existingWoIds.filter((x): x is number => x != null)), [existingWoIds]);
+  const matches = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const base = candidates.filter(c => !existing.has(c.woId));
+    const filtered = s ? base.filter(c => c.customer.toLowerCase().includes(s) || c.noWo.toLowerCase().includes(s)) : base;
+    return filtered.slice(0, 50);
+  }, [q, candidates, existing]);
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) onCancel(); };
+    document.addEventListener('mousedown', onDoc);
+    return () => document.removeEventListener('mousedown', onDoc);
+  }, [onCancel]);
+  return (
+    <div ref={boxRef} className="relative max-w-md">
+      <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Cari customer / no WO untuk ditambahkan..."
+        className="w-full bg-[#0d1117] border border-indigo-500/40 text-white text-sm rounded-lg px-3 py-2 focus:outline-none" />
+      <div className="absolute z-40 mt-1 w-full max-h-80 overflow-y-auto bg-[#0d1117] border border-white/10 rounded-lg shadow-2xl shadow-black/60">
+        {matches.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-slate-500">Tidak ada WO cocok. (WO yang sudah selesai/batal tidak muncul.)</p>
+        ) : matches.map(c => (
+          <button key={c.woId} type="button" onMouseDown={e => { e.preventDefault(); onPick(c); }}
+            className="w-full text-left px-3 py-2 hover:bg-white/[0.05] border-b border-white/[0.04] last:border-0 transition-colors">
+            <p className="text-sm text-white truncate">{c.customer}</p>
+            <p className="text-xs text-slate-500 truncate">{c.noWo || '—'}{c.paket ? ` · ${c.paket}` : ''} · {c.qty} pcs</p>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ProcCellView({ cell, locked, onSave }: { cell: ProcCell; locked: boolean; onSave?: (tgl: string) => void }) {
   const [editing, setEditing] = useState(false);
-  // "—" HANYA untuk proses yang tidak dipakai (na). Data tetap tampil walau
-  // stageId tidak ada — stageId hanya menentukan boleh-tidaknya diedit.
-  if (cell.na) {
-    return (
-      <>
-        <td className="px-1.5 py-2.5 text-center text-slate-700 border-l border-white/[0.06]">—</td>
-        <td className="px-1.5 py-2.5 text-center text-slate-700">—</td>
-      </>
-    );
-  }
-  const canEdit = stageId != null;
-  const tglColor = cell.late ? 'text-amber-300' : cell.done ? 'text-slate-200' : 'text-slate-400';
+  const canEdit = !!onSave && !locked; // auto columns (no onSave) & locked rows are read-only
+  const tglColor = cell.auto ? (cell.done ? 'text-sky-300' : 'text-slate-500') : (cell.done ? 'text-slate-200' : 'text-slate-400');
   return (
     <>
       <td className={`px-1.5 py-2.5 text-center text-[11px] tabular-nums border-l border-white/[0.06] ${tglColor}`}>
         {editing && canEdit ? (
           <input type="date" defaultValue={cell.tgl || ''} autoFocus
-            onChange={e => { const v = e.target.value; setEditing(false); if (v && stageId != null) onSave(woId, stageId, v, cell.done); }}
+            onChange={e => { const v = e.target.value; setEditing(false); onSave?.(v); }}
             onBlur={() => setEditing(false)}
             className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[116px] date-input" />
         ) : canEdit ? (
@@ -339,20 +477,13 @@ function ProcCellView({ cell, woId, stageId, onSave }: { cell: ProcCell; woId: n
         )}
       </td>
       <td className="px-1.5 py-2.5 text-center">
-        <span className="inline-flex items-center justify-center gap-0.5">
-          {cell.done ? (
-            <svg className="w-4 h-4 text-emerald-400" viewBox="0 0 20 20" fill="currentColor" aria-label="selesai">
-              <path fillRule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.42 0l-3.5-3.5a1 1 0 011.42-1.42l2.79 2.79 6.79-6.79a1 1 0 011.42 0z" clipRule="evenodd" />
-            </svg>
-          ) : (
-            <span className="w-3.5 h-3.5 rounded border border-white/20 inline-block" aria-label="belum" />
-          )}
-          {cell.late && (
-            <svg className="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2} aria-label="terlambat">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6l3.5 2M12 22a9 9 0 100-18 9 9 0 000 18z" />
-            </svg>
-          )}
-        </span>
+        {cell.done ? (
+          <svg className={`w-4 h-4 inline ${cell.auto ? 'text-sky-400' : 'text-emerald-400'}`} viewBox="0 0 20 20" fill="currentColor" aria-label="selesai">
+            <path fillRule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.42 0l-3.5-3.5a1 1 0 011.42-1.42l2.79 2.79 6.79-6.79a1 1 0 011.42 0z" clipRule="evenodd" />
+          </svg>
+        ) : (
+          <span className="w-3.5 h-3.5 rounded border border-white/20 inline-block" aria-label="belum" />
+        )}
       </td>
     </>
   );
