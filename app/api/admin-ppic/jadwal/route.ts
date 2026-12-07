@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { buildAksesorisSet, sumQtyExcludingAksesoris } from '@/lib/qty-aksesoris';
+import { isVisibleTanggalOrder } from '@/lib/data-cutoff';
 
 // GET /api/admin-ppic/jadwal
 //
@@ -43,6 +44,7 @@ interface ItemRow {
   tgl_cutting: string | Date | null; tgl_sewing: string | Date | null; urutan: number | null;
 }
 interface WoRow { id: number; no_wo: string | null; order_id: number | null; customer_nama: string | null; paket: string | null; jumlah: number | null; status: string | null; }
+interface OrdRow { id: number; customer_nama: string | null; status: string | null; tanggal_order: string | Date | null; }
 interface OiRow { order_id: number; paket_nama: string | null; qty: number | null; }
 interface ProgRow { customer: string | null; tanggal: string | Date | null; }
 
@@ -80,10 +82,11 @@ function latestDateByCustomer(rows: ProgRow[]): Map<string, string> {
 
 export async function GET(_req: NextRequest) {
   try {
-    const [batches, items, wos, orderItems, barangCs, steam, finishing, shipment] = await Promise.all([
+    const [batches, items, wos, orders, orderItems, barangCs, steam, finishing, shipment] = await Promise.all([
       query<BatchRow>('SELECT id, nama, tanggal, urutan FROM ppic_batch').catch(() => []),
       query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, urutan FROM ppic_batch_item').catch(() => []),
-      query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, status FROM work_orders'),
+      query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, status FROM work_orders').catch(() => []),
+      query<OrdRow>('SELECT id, customer_nama, status, tanggal_order FROM orders').catch(() => []),
       query<OiRow>('SELECT order_id, paket_nama, qty FROM order_items').catch(() => []),
       query<{ nama: string; hitung_qty: number | null }>('SELECT nama, hitung_qty FROM barang_cs').catch(() => []),
       query<ProgRow>('SELECT customer, tanggal FROM progress_steam').catch(() => []),
@@ -186,17 +189,40 @@ export async function GET(_req: NextRequest) {
         return { id: Number(b.id), nama: String(b.nama || ''), tanggal: dateOnly(b.tanggal), urutan: Number(b.urutan) || 0, rows, totalQty };
       });
 
-    // Kandidat WO untuk "Tambah Customer" (exclude SELESAI / dibatalkan).
-    const candidates = (wos as WoRow[])
-      .filter(w => {
-        const st = String(w.status || '').toUpperCase();
-        return st !== 'SELESAI' && st !== 'DIBATALKAN' && st !== 'CANCELED' && st !== 'CANCELLED';
+    // Kandidat "Tambah Customer" = CS ORDER aktif (tabel orders), bukan hanya
+    // work_orders. WO baru terbentuk saat DP Produksi, jadi kalau candidate
+    // cuma dari work_orders, customer yang masih tahap CS Order (WO belum ada)
+    // TIDAK muncul sama sekali di picker (bug: "pilihan customer tidak muncul").
+    // Ambil dari orders → attach WO kalau sudah ada (untuk noWo + match lock).
+    // Exclude lead (SELLING), selesai (DONE), dan dibatalkan. Pakai cutoff yang
+    // sama dengan menu CS Order supaya daftar bersih (tanpa order legacy).
+    const EXCLUDE_ORDER_ST = new Set(['SELLING', 'DONE', 'DIBATALKAN', 'BATAL', 'CANCELED', 'CANCELLED']);
+    const woByOrder = new Map<number, WoRow>();
+    for (const w of wos as WoRow[]) {
+      const oid = Number(w.order_id);
+      if (oid && !woByOrder.has(oid)) woByOrder.set(oid, w);
+    }
+    const candidates = (orders as OrdRow[])
+      .filter(o => {
+        const st = String(o.status || '').toUpperCase();
+        if (EXCLUDE_ORDER_ST.has(st)) return false;
+        return isVisibleTanggalOrder(dateOnly(o.tanggal_order) || null);
       })
-      .map(w => {
-        const { orderId, customer, qty, paket } = resolve({ wo_id: w.id, order_id: w.order_id, customer_nama: w.customer_nama, paket: w.paket, qty: w.jumlah });
-        return { woId: Number(w.id), orderId: orderId || null, noWo: String(w.no_wo || ''), customer: customer || '(Tanpa Nama)', paket, qty };
+      .map(o => {
+        const wo = woByOrder.get(Number(o.id));
+        const { orderId, customer, qty, paket } = resolve({
+          wo_id: wo?.id ?? null, order_id: o.id, customer_nama: o.customer_nama,
+          paket: wo?.paket ?? null, qty: wo?.jumlah ?? null,
+        });
+        return {
+          woId: wo?.id != null ? Number(wo.id) : null,
+          orderId: orderId || Number(o.id),
+          noWo: String(wo?.no_wo || ''),
+          customer: customer || '(Tanpa Nama)',
+          paket, qty,
+        };
       })
-      .sort((a, b) => a.customer.localeCompare(b.customer, 'id') || a.noWo.localeCompare(b.noWo));
+      .sort((a, b) => a.customer.localeCompare(b.customer, 'id') || String(a.noWo).localeCompare(String(b.noWo)));
 
     return NextResponse.json({
       success: true,

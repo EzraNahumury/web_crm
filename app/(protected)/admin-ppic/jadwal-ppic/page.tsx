@@ -11,7 +11,11 @@ type JadwalRow = {
 };
 type Batch = { id: number; nama: string; tanggal: string; urutan: number; rows: JadwalRow[]; totalQty: number };
 type StageDef = { key: string; label: string; type: 'manual' | 'auto' };
-type Candidate = { woId: number; orderId: number | null; noWo: string; customer: string; paket: string; qty: number };
+type Candidate = { woId: number | null; orderId: number | null; noWo: string; customer: string; paket: string; qty: number };
+// Identitas unik candidate/row: pakai WO kalau ada, kalau belum pakai order.
+function candKey(x: { woId: number | null; orderId: number | null }): string {
+  return x.woId != null ? `w${x.woId}` : `o${x.orderId}`;
+}
 
 // key kolom manual → nama field di ppic_batch_item.
 const COL_FIELD: Record<string, string> = {
@@ -283,7 +287,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
     catch (e) { toast.error('Gagal', String(e)); }
   }
   async function addCustomer(c: Candidate) {
-    if (batch.rows.some(r => r.woId === c.woId)) { toast.warning('Sudah ada', `${c.customer} sudah ada di batch ini.`); return; }
+    if (batch.rows.some(r => candKey(r) === candKey(c))) { toast.warning('Sudah ada', `${c.customer} sudah ada di batch ini.`); return; }
     try {
       await dbCreate('ppic_batch_item', {
         batch_id: batch.id, wo_id: c.woId, order_id: c.orderId, customer_nama: c.customer,
@@ -406,7 +410,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
       {/* Tambah customer */}
       <div className="px-5 py-3 border-t border-white/[0.06]">
         {adding ? (
-          <AddCustomerPicker candidates={candidates} existingWoIds={batch.rows.map(r => r.woId)} onPick={addCustomer} onCancel={() => setAdding(false)} />
+          <AddCustomerPicker candidates={candidates} existingKeys={batch.rows.map(candKey)} onPick={addCustomer} onCancel={() => setAdding(false)} />
         ) : (
           <button onClick={() => setAdding(true)}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300 border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/15 px-3 py-1.5 rounded-lg transition-colors">
@@ -419,15 +423,15 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
   );
 }
 
-function AddCustomerPicker({ candidates, existingWoIds, onPick, onCancel }: {
-  candidates: Candidate[]; existingWoIds: (number | null)[]; onPick: (c: Candidate) => void; onCancel: () => void;
+function AddCustomerPicker({ candidates, existingKeys, onPick, onCancel }: {
+  candidates: Candidate[]; existingKeys: string[]; onPick: (c: Candidate) => void; onCancel: () => void;
 }) {
   const [q, setQ] = useState('');
   const boxRef = useRef<HTMLDivElement>(null);
-  const existing = useMemo(() => new Set(existingWoIds.filter((x): x is number => x != null)), [existingWoIds]);
+  const existing = useMemo(() => new Set(existingKeys), [existingKeys]);
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const base = candidates.filter(c => !existing.has(c.woId));
+    const base = candidates.filter(c => !existing.has(candKey(c)));
     const filtered = s ? base.filter(c => c.customer.toLowerCase().includes(s) || c.noWo.toLowerCase().includes(s)) : base;
     return filtered.slice(0, 50);
   }, [q, candidates, existing]);
@@ -442,9 +446,9 @@ function AddCustomerPicker({ candidates, existingWoIds, onPick, onCancel }: {
         className="w-full bg-[#0d1117] border border-indigo-500/40 text-white text-sm rounded-lg px-3 py-2 focus:outline-none" />
       <div className="absolute z-40 mt-1 w-full max-h-80 overflow-y-auto bg-[#0d1117] border border-white/10 rounded-lg shadow-2xl shadow-black/60">
         {matches.length === 0 ? (
-          <p className="px-3 py-3 text-xs text-slate-500">Tidak ada WO cocok. (WO yang sudah selesai/batal tidak muncul.)</p>
+          <p className="px-3 py-3 text-xs text-slate-500">Tidak ada customer cocok. (Order yang masih lead/sudah selesai/batal tidak muncul.)</p>
         ) : matches.map(c => (
-          <button key={c.woId} type="button" onMouseDown={e => { e.preventDefault(); onPick(c); }}
+          <button key={candKey(c)} type="button" onMouseDown={e => { e.preventDefault(); onPick(c); }}
             className="w-full text-left px-3 py-2 hover:bg-white/[0.05] border-b border-white/[0.04] last:border-0 transition-colors">
             <p className="text-sm text-white truncate">{c.customer}</p>
             <p className="text-xs text-slate-500 truncate">{c.noWo || '—'}{c.paket ? ` · ${c.paket}` : ''} · {c.qty} pcs</p>
