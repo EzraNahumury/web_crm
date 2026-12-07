@@ -134,6 +134,10 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
   const [kabupaten, setKabupaten] = useState('');
   const [kecId, setKecId] = useState('');
   const [kecamatan, setKecamatan] = useState('');
+  // Customer luar negeri: dropdown wilayah Indonesia tidak berlaku. Saat ON,
+  // provinsi dikunci ke "Luar Negeri" dan kabupaten jadi input bebas (negara/
+  // kota) — tetap wajib diisi, tapi bisa diisi alamat internasional.
+  const [luarNegeri, setLuarNegeri] = useState(false);
   const [noHp, setNoHp] = useState('');
   const [leadId, setLeadId] = useState('');
   const [namaTim, setNamaTim] = useState('');
@@ -263,6 +267,8 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
     setProvinsi(String(o.customer_provinsi || ''));
     setKabupaten(String(o.customer_kabupaten || ''));
     setKecamatan(String(o.customer_kecamatan || ''));
+    // Order luar negeri disimpan dengan provinsi = "Luar Negeri" (deterministik).
+    setLuarNegeri(String(o.customer_provinsi || '').trim().toLowerCase() === 'luar negeri');
     setNoHp(String(o.customer_phone || ''));
     setLeadId(o.lead_id ? String(o.lead_id) : '');
     setNamaTim(String(o.nama_tim || ''));
@@ -317,29 +323,30 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
   // order lama tidak ke-highlight. Data tersimpan tidak diubah kecuali user
   // memang menyimpan ulang.
   useEffect(() => {
-    if (!editOrder || !provinces.length || provId) return;
+    if (luarNegeri || !editOrder || !provinces.length || provId) return;
     if (!provinsi) return;
     const p = provinces.find(x => x.name.toLowerCase() === provinsi.toLowerCase());
     if (p) { setProvId(p.id); if (p.name !== provinsi) setProvinsi(p.name); }
-  }, [editOrder, provinces, provinsi, provId]);
+  }, [luarNegeri, editOrder, provinces, provinsi, provId]);
 
   useEffect(() => {
-    if (!editOrder || !regencies.length || kabId) return;
+    if (luarNegeri || !editOrder || !regencies.length || kabId) return;
     if (!kabupaten) return;
     const r = regencies.find(x => x.name.toLowerCase() === kabupaten.toLowerCase());
     if (r) { setKabId(r.id); if (r.name !== kabupaten) setKabupaten(r.name); }
-  }, [editOrder, regencies, kabupaten, kabId]);
+  }, [luarNegeri, editOrder, regencies, kabupaten, kabId]);
 
   useEffect(() => {
-    if (!editOrder || !districts.length || kecId) return;
+    if (luarNegeri || !editOrder || !districts.length || kecId) return;
     if (!kecamatan) return;
     const d = districts.find(x => x.name.toLowerCase() === kecamatan.toLowerCase());
     if (d) { setKecId(d.id); if (d.name !== kecamatan) setKecamatan(d.name); }
-  }, [editOrder, districts, kecamatan, kecId]);
+  }, [luarNegeri, editOrder, districts, kecamatan, kecId]);
 
   function reset() {
     setCustomer(''); setCustomerId(''); setAlamat('');
     setProvId(''); setProvinsi(''); setKabId(''); setKabupaten(''); setKecId(''); setKecamatan('');
+    setLuarNegeri(false);
     setNoHp(''); setLeadId(''); setNamaTim('');
     setDpAmount(0); setDpBank(''); setDpMethod(''); setDpMethodOther('');
     setKeterangan('');
@@ -402,7 +409,8 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
     if (!alamat.trim()) missing.push('Alamat');
     // Kabupaten/Kota WAJIB — tanpa ini order tidak bisa diteruskan ke CS Order
     // (dipakai untuk analisa sebaran customer per kabupaten di Dashboard/Analisa).
-    if (!kabupaten.trim()) missing.push('Kabupaten/Kota');
+    // Luar negeri: isi negara/kota bebas.
+    if (!kabupaten.trim()) missing.push(luarNegeri ? 'Negara/Kota' : 'Kabupaten/Kota');
     if (!noHp.trim()) missing.push('No HP');
     if (!leadId) missing.push('Leads');
     if (!pilihanLayanan) missing.push('Pilihan Layanan');
@@ -695,49 +703,76 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
                 <input type="text" value={alamat} onChange={e => setAlamat(e.target.value)}
                   placeholder="Jl. Contoh No. 123" className={inputCls} />
               </div>
+              {/* Toggle: customer luar negeri. ON → provinsi dikunci "Luar Negeri",
+                  kabupaten jadi input bebas (negara/kota). */}
               <div>
-                <label className={labelCls}>Provinsi</label>
-                <SearchableSelect
-                  value={provId}
-                  options={provinces.map(p => ({ value: p.id, label: p.name }))}
-                  placeholder="Pilih provinsi..."
-                  onChange={v => {
-                    setProvId(v);
-                    const p = provinces.find(x => x.id === v);
-                    setProvinsi(p?.name || '');
-                    setKabId(''); setKabupaten(''); setKecId(''); setKecamatan('');
-                  }}
-                />
+                <label className="flex items-center gap-2 cursor-pointer select-none py-1">
+                  <input type="checkbox" checked={luarNegeri}
+                    onChange={e => {
+                      const on = e.target.checked;
+                      setLuarNegeri(on);
+                      setProvId(''); setKabId(''); setKecId(''); setKecamatan('');
+                      setKabupaten('');
+                      setProvinsi(on ? 'Luar Negeri' : '');
+                    }}
+                    className="w-4 h-4 rounded border-white/20 bg-[#0d1117] accent-blue-500" />
+                  <span className="text-sm text-slate-200">Customer luar negeri (internasional)</span>
+                </label>
               </div>
-              <div>
-                <label className={labelCls}>Kabupaten/Kota <span className="text-rose-400">*</span></label>
-                <SearchableSelect
-                  value={kabId}
-                  options={regencies.map(r => ({ value: r.id, label: r.name }))}
-                  placeholder={provId ? 'Pilih kab/kota...' : 'Pilih provinsi dulu'}
-                  disabled={!provId}
-                  onChange={v => {
-                    setKabId(v);
-                    const r = regencies.find(x => x.id === v);
-                    setKabupaten(r?.name || '');
-                    setKecId(''); setKecamatan('');
-                  }}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Kecamatan</label>
-                <SearchableSelect
-                  value={kecId}
-                  options={districts.map(d => ({ value: d.id, label: d.name }))}
-                  placeholder={kabId ? 'Pilih kab/kota dulu...' : 'Pilih kab/kota dulu'}
-                  disabled={!kabId}
-                  onChange={v => {
-                    setKecId(v);
-                    const d = districts.find(x => x.id === v);
-                    setKecamatan(d?.name || '');
-                  }}
-                />
-              </div>
+              {luarNegeri ? (
+                <div>
+                  <label className={labelCls}>Negara / Kota <span className="text-rose-400">*</span></label>
+                  <input type="text" value={kabupaten} onChange={e => setKabupaten(e.target.value)}
+                    placeholder="cth: Limbang, Malaysia" className={inputCls} />
+                  <p className="text-[11px] text-slate-500 mt-1">Isi negara/kota manual — dropdown wilayah hanya untuk Indonesia.</p>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className={labelCls}>Provinsi</label>
+                    <SearchableSelect
+                      value={provId}
+                      options={provinces.map(p => ({ value: p.id, label: p.name }))}
+                      placeholder="Pilih provinsi..."
+                      onChange={v => {
+                        setProvId(v);
+                        const p = provinces.find(x => x.id === v);
+                        setProvinsi(p?.name || '');
+                        setKabId(''); setKabupaten(''); setKecId(''); setKecamatan('');
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Kabupaten/Kota <span className="text-rose-400">*</span></label>
+                    <SearchableSelect
+                      value={kabId}
+                      options={regencies.map(r => ({ value: r.id, label: r.name }))}
+                      placeholder={provId ? 'Pilih kab/kota...' : 'Pilih provinsi dulu'}
+                      disabled={!provId}
+                      onChange={v => {
+                        setKabId(v);
+                        const r = regencies.find(x => x.id === v);
+                        setKabupaten(r?.name || '');
+                        setKecId(''); setKecamatan('');
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelCls}>Kecamatan</label>
+                    <SearchableSelect
+                      value={kecId}
+                      options={districts.map(d => ({ value: d.id, label: d.name }))}
+                      placeholder={kabId ? 'Pilih kab/kota dulu...' : 'Pilih kab/kota dulu'}
+                      disabled={!kabId}
+                      onChange={v => {
+                        setKecId(v);
+                        const d = districts.find(x => x.id === v);
+                        setKecamatan(d?.name || '');
+                      }}
+                    />
+                  </div>
+                </>
+              )}
               <div>
                 <label className={labelCls}>No HP <span className="text-rose-400">*</span></label>
                 <input type="text" value={noHp} onChange={e => setNoHp(e.target.value)}
