@@ -108,8 +108,10 @@ export default function DashboardPage() {
     if (to && d > to) return false;
     return true;
   });
-  const overdueOrders = periodOrders.filter(o => o.riskLevel === 'OVERDUE' || o.riskLevel === 'HIGH');
-  const recentOrders = periodOrders.slice(0, 5);
+  // Hanya order yang SUDAH lewat deadline (OVERDUE). Yang mendekati (HIGH/NEAR)
+  // tidak ditampilkan di dashboard — sesuai revisi "tampilkan yang sudah
+  // melewati deadline saja". OVERDUE = order belum DONE & deadline sudah lewat.
+  const overdueOrders = periodOrders.filter(o => o.riskLevel === 'OVERDUE');
 
   // KPI dihitung dari periodOrders (bukan stats global) supaya ikut periode.
   const totalOrders = periodOrders.length;
@@ -229,13 +231,13 @@ export default function DashboardPage() {
             }
           />
           <StatCard
-            label="Pending Orders"
-            value={String(pendingCount)}
-            trend="Menunggu"
-            accent="amber"
+            label="Qty Masuk (pcs)"
+            value={deadlineQty.toLocaleString('id-ID')}
+            trend="Deadline"
+            accent="cyan"
             icon={
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
               </svg>
             }
           />
@@ -264,37 +266,14 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Analisa Order periode — qty pcs masuk + nilai + distribusi paket/kabupaten */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Qty Masuk (pcs)" value={deadlineQty.toLocaleString('id-ID')} trend="Deadline" accent="cyan"
-          icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>} />
+      {/* Analisa Order periode — nilai + distribusi paket/kabupaten */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard label="Total Nilai Order" value={fmtRp(analisa.totals.nominal)} trend="Periode" accent="emerald"
           icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" /></svg>} />
         <StatCard label="Jenis Paket" value={String(analisa.paket.length)} trend="Varian" accent="blue"
           icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" /></svg>} />
         <StatCard label="Kabupaten" value={String(analisa.kabupaten.length)} trend="Sebaran" accent="amber"
           icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" /></svg>} />
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        {/* A2: % per paket */}
-        <AnalisaTableCard
-          title="Order per Paket"
-          subtitle={`${analisa.totals.qty.toLocaleString('id-ID')} pcs · ${periodLabel}`}
-          emptyText="Belum ada order di periode ini."
-          rows={analisa.paket.slice(0, 10).map(p => ({ label: p.paket, qty: p.total_qty, pct: pctOf(p.total_qty, analisa.totals.qty), extra: p.order_count + ' order' }))}
-          barClass="bg-blue-500"
-          moreCount={Math.max(0, analisa.paket.length - 10)}
-        />
-        {/* A2: % per kabupaten */}
-        <AnalisaTableCard
-          title="Customer per Kabupaten"
-          subtitle={`${analisa.kabupaten.length} kabupaten · ${periodLabel}`}
-          emptyText="Belum ada data kabupaten di periode ini."
-          rows={analisa.kabupaten.slice(0, 10).map(k => ({ label: k.kabupaten, qty: k.total_qty, pct: pctOf(k.total_qty, analisa.totals.qty), extra: k.customer_count + ' cust' }))}
-          barClass="bg-purple-500"
-          moreCount={Math.max(0, analisa.kabupaten.length - 10)}
-        />
       </div>
 
       {/* Peringatan Deadline — glass panel dengan strip merah tipis di kiri
@@ -312,12 +291,12 @@ export default function DashboardPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-white leading-tight">Peringatan Deadline</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Order yang mendekati atau melewati deadline</p>
+              <p className="text-xs text-slate-500 mt-0.5">Order yang sudah melewati deadline (belum selesai)</p>
             </div>
           </div>
           {overdueOrders.length > 0 && (
             <span className="text-xs bg-red-500/10 text-red-300 px-3 py-1.5 rounded-full font-semibold border border-red-500/20 whitespace-nowrap">
-              {overdueOrders.length} perlu perhatian
+              {overdueOrders.length} lewat deadline
             </span>
           )}
         </div>
@@ -327,7 +306,7 @@ export default function DashboardPage() {
               <svg className="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
             </div>
             <p className="text-sm font-medium text-slate-300">Semua order berjalan sesuai jadwal</p>
-            <p className="text-xs text-slate-500 mt-1">Tidak ada deadline yang mendesak saat ini</p>
+            <p className="text-xs text-slate-500 mt-1">Tidak ada order yang lewat deadline saat ini</p>
           </div>
         ) : (
           <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
@@ -369,97 +348,29 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* Work Order Terbaru — table modern dengan avatar bulat untuk WO */}
-      <div className="rounded-2xl bg-[#111827] border border-white/[0.06] overflow-hidden">
-        <div className="flex items-center justify-between p-6 pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500/25 to-blue-500/5 border border-blue-500/20 grid place-items-center">
-              <svg className="w-[18px] h-[18px] text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />
-              </svg>
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-white leading-tight">Work Order Terbaru</h2>
-              <p className="text-xs text-slate-500 mt-0.5">5 order paling baru masuk ke produksi</p>
-            </div>
-          </div>
-          <Link href="/work-orders" className="hidden sm:inline-flex text-xs font-medium text-blue-300 hover:text-blue-200 items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/20 px-3 py-1.5 rounded-lg transition-colors">
-            Lihat Semua
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
-          </Link>
-        </div>
-        {recentOrders.length === 0 ? (
-          <div className="px-6 pb-8 text-center text-sm text-slate-500">Belum ada data work order</div>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px]">
-                <thead>
-                  <tr className="border-y border-white/[0.06] bg-white/[0.015]">
-                    <th className="text-[10px] text-slate-500 font-semibold text-left px-6 py-3 uppercase tracking-wider">No WO</th>
-                    <th className="text-[10px] text-slate-500 font-semibold text-left px-6 py-3 uppercase tracking-wider">Customer</th>
-                    <th className="text-[10px] text-slate-500 font-semibold text-left px-6 py-3 uppercase tracking-wider">Paket</th>
-                    <th className="text-[10px] text-slate-500 font-semibold text-left px-6 py-3 uppercase tracking-wider">Deadline</th>
-                    <th className="text-[10px] text-slate-500 font-semibold text-left px-6 py-3 uppercase tracking-wider">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentOrders.map(order => {
-                    const statusLabel = getStatusLabel(order);
-                    const statusStyle = getStatusStyle(order);
-                    const initial = (order.customer || 'W').trim().charAt(0).toUpperCase();
-                    return (
-                      <tr key={order.rowIndex} className="border-b border-white/[0.03] hover:bg-white/[0.02] transition-colors group">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500/25 to-blue-500/5 border border-blue-500/20 grid place-items-center text-[11px] font-bold text-blue-300 shrink-0">
-                              {initial}
-                            </div>
-                            <span className="text-sm text-blue-300 font-semibold group-hover:text-blue-200 transition-colors">
-                              {order.noWorkOrder || `WO-${order.no}`}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-slate-200 font-medium">{order.customer || '-'}</td>
-                        <td className="px-6 py-4 text-sm text-slate-400 truncate max-w-[200px]" title={`${order.paket1} ${order.paket2}`}>
-                          {order.paket1} {order.paket2}
-                        </td>
-                        <td className="px-6 py-4 text-sm text-slate-300 tabular-nums">{formatDate(order.tglSelesai || order.dlCust)}</td>
-                        <td className="px-6 py-4">
-                          <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${statusStyle}`}>{statusLabel}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="sm:hidden px-6 py-4 border-t border-white/[0.04]">
-              <Link href="/work-orders" className="text-sm text-blue-400 hover:text-blue-300 font-medium transition-colors">
-                Lihat Semua Work Order →
-              </Link>
-            </div>
-          </>
-        )}
+      {/* Analisa — % per paket & per kabupaten (di bawah Peringatan Deadline) */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {/* A2: % per paket */}
+        <AnalisaTableCard
+          title="Order per Paket"
+          subtitle={`${analisa.totals.qty.toLocaleString('id-ID')} pcs · ${periodLabel}`}
+          emptyText="Belum ada order di periode ini."
+          rows={analisa.paket.slice(0, 10).map(p => ({ label: p.paket, qty: p.total_qty, pct: pctOf(p.total_qty, analisa.totals.qty), extra: p.order_count + ' order' }))}
+          barClass="bg-blue-500"
+          moreCount={Math.max(0, analisa.paket.length - 10)}
+        />
+        {/* A2: % per kabupaten */}
+        <AnalisaTableCard
+          title="Customer per Kabupaten"
+          subtitle={`${analisa.kabupaten.length} kabupaten · ${periodLabel}`}
+          emptyText="Belum ada data kabupaten di periode ini."
+          rows={analisa.kabupaten.slice(0, 10).map(k => ({ label: k.kabupaten, qty: k.total_qty, pct: pctOf(k.total_qty, analisa.totals.qty), extra: k.customer_count + ' cust' }))}
+          barClass="bg-purple-500"
+          moreCount={Math.max(0, analisa.kabupaten.length - 10)}
+        />
       </div>
     </div>
   );
-}
-
-/* ── Helpers ── */
-
-function getStatusLabel(order: Order): string {
-  if (order.riskLevel === 'OVERDUE') return 'Terlambat';
-  if (order.status === 'DONE') return 'Selesai';
-  if (order.status === 'IN_PROGRESS') return 'Proses';
-  return 'Baru';
-}
-
-function getStatusStyle(order: Order): string {
-  if (order.riskLevel === 'OVERDUE') return 'text-red-300 border-red-500/30 bg-red-500/10';
-  if (order.status === 'DONE') return 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10';
-  if (order.status === 'IN_PROGRESS') return 'text-blue-300 border-blue-500/30 bg-blue-500/10';
-  return 'text-slate-300 border-white/10 bg-white/[0.04]';
 }
 
 /* ── Components ── */

@@ -400,6 +400,9 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
     const missing: string[] = [];
     if (!customer.trim()) missing.push('Nama Customer');
     if (!alamat.trim()) missing.push('Alamat');
+    // Kabupaten/Kota WAJIB — tanpa ini order tidak bisa diteruskan ke CS Order
+    // (dipakai untuk analisa sebaran customer per kabupaten di Dashboard/Analisa).
+    if (!kabupaten.trim()) missing.push('Kabupaten/Kota');
     if (!noHp.trim()) missing.push('No HP');
     if (!leadId) missing.push('Leads');
     if (!pilihanLayanan) missing.push('Pilihan Layanan');
@@ -707,7 +710,7 @@ function CsSellingDrawer({ open, onClose, onSaved, customers, leads, resellers, 
                 />
               </div>
               <div>
-                <label className={labelCls}>Kabupaten/Kota</label>
+                <label className={labelCls}>Kabupaten/Kota <span className="text-rose-400">*</span></label>
                 <SearchableSelect
                   value={kabId}
                   options={regencies.map(r => ({ value: r.id, label: r.name }))}
