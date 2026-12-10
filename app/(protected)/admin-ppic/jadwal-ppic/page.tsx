@@ -461,18 +461,27 @@ function AddCustomerPicker({ candidates, existingKeys, onPick, onCancel }: {
 
 function ProcCellView({ cell, locked, onSave }: { cell: ProcCell; locked: boolean; onSave?: (tgl: string) => void }) {
   const [editing, setEditing] = useState(false);
+  const [val, setVal] = useState('');            // nilai tanggal saat diedit (lokal)
   const canEdit = !!onSave && !locked; // auto columns (no onSave) & locked rows are read-only
+  // Commit HANYA saat blur / Enter, bukan tiap keystroke. Sebelumnya onChange
+  // langsung setEditing(false)+onSave → ketik tahun tersimpan parsial, memicu
+  // refresh (onChanged), tahun loncat ke 1902, dan field ketutup tiap ketik.
+  const commit = () => { setEditing(false); if (val !== (cell.tgl || '')) onSave?.(val); };
   const tglColor = cell.auto ? (cell.done ? 'text-sky-300' : 'text-slate-500') : (cell.done ? 'text-slate-200' : 'text-slate-400');
   return (
     <>
       <td className={`px-1.5 py-2.5 text-center text-[11px] tabular-nums border-l border-white/[0.06] ${tglColor}`}>
         {editing && canEdit ? (
-          <input type="date" defaultValue={cell.tgl || ''} autoFocus
-            onChange={e => { const v = e.target.value; setEditing(false); onSave?.(v); }}
-            onBlur={() => setEditing(false)}
+          <input type="date" value={val} autoFocus
+            onChange={e => setVal(e.target.value)}
+            onBlur={commit}
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+              else if (e.key === 'Escape') { setVal(cell.tgl || ''); setEditing(false); }
+            }}
             className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[116px] date-input" />
         ) : canEdit ? (
-          <button type="button" onClick={() => setEditing(true)} title="Klik untuk ubah tanggal"
+          <button type="button" onClick={() => { setVal(cell.tgl || ''); setEditing(true); }} title="Klik untuk ubah tanggal"
             className="hover:text-indigo-300 hover:underline decoration-dotted underline-offset-2 cursor-pointer">
             {cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-600">+ tgl</span>}
           </button>
