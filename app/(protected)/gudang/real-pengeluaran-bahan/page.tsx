@@ -42,6 +42,8 @@ export default function RealPengeluaranBahanPage() {
   const [woAll, setWoAll] = useState<Row[]>([]);     // SEMUA WO (buat daftar record, tanpa cutoff)
   const [forecasts, setForecasts] = useState<Row[]>([]);
   const [pengeluaran, setPengeluaran] = useState<Row[]>([]);
+  const [stages, setStages] = useState<Row[]>([]);        // production_stages (cari id "Sublim Press")
+  const [woProgress, setWoProgress] = useState<Row[]>([]); // wo_progress (status per stage per WO)
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -64,13 +66,15 @@ export default function RealPengeluaranBahanPage() {
   async function fetchData() {
     setLoading(true);
     try {
-      const [wos, orders, items, barangCs, fc, pg] = await Promise.all([
+      const [wos, orders, items, barangCs, fc, pg, stg, wp] = await Promise.all([
         dbGet('work_orders'),
         dbGet('orders'),
         dbGet('order_items'),
         dbGet('barang_cs').catch(() => []),
         dbGet('wo_forecast').catch(() => []),
         dbGet('wo_pengeluaran').catch(() => []),
+        dbGet('production_stages').catch(() => []),
+        dbGet('wo_progress').catch(() => []),
       ]);
       const aksesorisSet = buildAksesorisSet(barangCs as Row[]);
       const orderMap: Record<string, Row> = {};
@@ -109,7 +113,9 @@ export default function RealPengeluaranBahanPage() {
       setWoList(visible);
       setForecasts(fc as Row[]);
       setPengeluaran(pg as Row[]);
-    } catch { setWoList([]); setWoAll([]); setForecasts([]); setPengeluaran([]); }
+      setStages(stg as Row[]);
+      setWoProgress(wp as Row[]);
+    } catch { setWoList([]); setWoAll([]); setForecasts([]); setPengeluaran([]); setStages([]); setWoProgress([]); }
     setLoading(false);
   }
 
@@ -117,6 +123,44 @@ export default function RealPengeluaranBahanPage() {
 
   const forecastIds = useMemo(() => new Set(forecasts.map(f => Number(f.work_order_id))), [forecasts]);
   const pengeluaranIds = useMemo(() => new Set(pengeluaran.map(p => Number(p.work_order_id))), [pengeluaran]);
+
+  // ── Cross-check: WO yang SUDAH DIPRESS tapi BAHAN BELUM KELUAR ──────────────
+  // "Sudah dipress" = stage "Sublim Press" di wo_progress status SELESAI.
+  // "Bahan belum keluar" = belum ada record di wo_pengeluaran untuk WO itu.
+  // Gudang tidak otomatis tahu WO sudah dipress — ini jembatan cross-check-nya.
+  const pressStageIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const s of stages) {
+      if (String(s.nama || '').trim().toLowerCase() === 'sublim press') ids.add(Number(s.id));
+    }
+    return ids;
+  }, [stages]);
+  // work_order_id → tanggal selesai press (completed_at), WO yang sudah dipress.
+  const pressDoneByWo = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const wp of woProgress) {
+      if (!pressStageIds.has(Number(wp.stage_id))) continue;
+      if (String(wp.status || '').toUpperCase() !== 'SELESAI') continue;
+      const woId = Number(wp.work_order_id);
+      const tgl = toInputDate(wp.completed_at);
+      const cur = m.get(woId);
+      if (cur === undefined || (tgl && tgl > cur)) m.set(woId, tgl);
+    }
+    return m;
+  }, [woProgress, pressStageIds]);
+  // WO sudah dipress tapi belum ada pengeluaran. Urut deadline terdekat/terlewat dulu.
+  const pressedNoPengeluaran = useMemo(
+    () => woList
+      .filter(w => pressDoneByWo.has(Number(w.id)) && !pengeluaranIds.has(Number(w.id)))
+      .sort((a, b) => {
+        const da = toInputDate(a.deadline), db = toInputDate(b.deadline);
+        if (!da && !db) return 0;
+        if (!da) return 1;
+        if (!db) return -1;
+        return da.localeCompare(db);
+      }),
+    [woList, pressDoneByWo, pengeluaranIds],
+  );
 
   // Picker: WO yang punya forecast tapi belum ada pengeluaran-nya.
   // Diurutkan berdasarkan DEADLINE (paling dekat / terlewat di paling atas).
@@ -254,6 +298,65 @@ export default function RealPengeluaranBahanPage() {
           </div>
         </div>
       </div>
+
+      {/* Cross-check: WO sudah dipress tapi bahan belum keluar.
+          Hanya muncul kalau ada — jadi semacam alarm buat gudang. */}
+      {!loading && pressedNoPengeluaran.length > 0 && (
+        <div className="rounded-2xl bg-amber-500/[0.06] border border-amber-500/25 overflow-hidden">
+          <div className="flex items-center gap-3 px-5 py-3.5 border-b border-amber-500/20 bg-amber-500/[0.06]">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 grid place-items-center shrink-0">
+              <svg className="w-[18px] h-[18px] text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-amber-200 leading-tight">Sudah Dipress — Bahan Belum Keluar</h2>
+              <p className="text-[11px] text-amber-200/70 mt-0.5">WO yang Sublim Press-nya sudah selesai tapi pengeluaran bahan belum diinput. Cross-check & segera input.</p>
+            </div>
+            <span className="ml-auto text-xs bg-amber-500/15 text-amber-200 px-3 py-1.5 rounded-full font-bold border border-amber-500/30 whitespace-nowrap">
+              {pressedNoPengeluaran.length} WO
+            </span>
+          </div>
+          <div className="overflow-x-auto max-h-[320px] overflow-y-auto">
+            <table className="w-full min-w-[760px]">
+              <thead className="sticky top-0 bg-[#1a160c]">
+                <tr className="border-b border-amber-500/20">
+                  {['NO WO', 'CUSTOMER', 'QTY', 'DEADLINE', 'TGL PRESS', 'FORECAST', 'AKSI'].map(h => (
+                    <th key={h} className={`text-[10px] text-amber-200/60 font-semibold ${h === 'QTY' ? 'text-right' : h === 'AKSI' ? 'text-right' : 'text-left'} px-4 py-2.5 uppercase tracking-widest`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pressedNoPengeluaran.map((wo: Row) => {
+                  const dl = toInputDate(wo.deadline);
+                  const overdue = dl ? dl < todayInput() : false;
+                  const hasFc = forecastIds.has(Number(wo.id));
+                  return (
+                    <tr key={wo.id} className="border-b border-amber-500/[0.08] hover:bg-amber-500/[0.04] transition-colors">
+                      <td className="px-4 py-3 text-sm text-white font-semibold">{wo.no_wo || '-'}</td>
+                      <td className="px-4 py-3 text-sm text-slate-200 truncate max-w-[200px]" title={String(wo.customer_nama || '')}>{wo.customer_nama || '-'}</td>
+                      <td className="px-4 py-3 text-right text-sm text-emerald-300 font-semibold tabular-nums">{Number(wo.qty || 0).toLocaleString('id-ID')}</td>
+                      <td className={`px-4 py-3 text-sm tabular-nums ${overdue ? 'text-red-300 font-semibold' : 'text-slate-300'}`}>{fmtDate(wo.deadline)}{overdue && ' ⏰'}</td>
+                      <td className="px-4 py-3 text-sm text-sky-300 tabular-nums">{fmtDate(pressDoneByWo.get(Number(wo.id)) || null)}</td>
+                      <td className="px-4 py-3 text-xs">
+                        {hasFc
+                          ? <span className="text-emerald-300/80">ada ✓</span>
+                          : <span className="text-amber-300/80">belum</span>}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button onClick={() => setEditWo(wo)}
+                          className="text-xs font-semibold text-amber-100 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap">
+                          Input Bahan
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* Filter rentang tanggal */}
       <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-3 flex flex-wrap items-end gap-x-5 gap-y-3">
