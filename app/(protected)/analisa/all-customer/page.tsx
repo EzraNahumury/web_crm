@@ -1,36 +1,74 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 
-type Item = { paket: string; qty: number };
 type Row = {
-  id: number;
-  no_order: string;
+  key: string;
   customer_id: number | null;
   customer_nama: string;
   customer_phone: string;
-  customer_alamat: string;
-  customer_desa: string;
-  customer_kecamatan: string;
   customer_kabupaten: string;
   customer_provinsi: string;
-  nominal_order: number;
-  dp_desain: number;
-  dp_produksi: number;
-  kekurangan: number;
-  tanggal_order: string;
-  items: Item[];
+  total_nominal: number;
+  jumlah_transaksi: number;
+  last_order_date: string;
+  last_order_status: string;
+  last_order_no: string;
+  sumber: string;
 };
 
-const PAGE_SIZE = 25;
+const rupiah = (v: number) => `Rp ${Number(v || 0).toLocaleString('id-ID')}`;
+const fmtDate = (d: string) => {
+  if (!d) return '—';
+  const [y, m, dd] = d.slice(0, 10).split('-');
+  if (!y || !m || !dd) return d;
+  const B = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  return `${Number(dd)} ${B[Number(m) - 1]} ${y}`;
+};
 
-const rupiah = (v: number) => `Rp ${v.toLocaleString('id-ID')}`;
-const fmtDate = (d: string) => (d ? d.slice(0, 10) : '');
+// Avatar — warna solid konvexa, dipilih deterministik dari nama.
+const AVATAR_COLORS = ['#0EA5A4', '#3B82F6', '#10B981', '#F97316', '#8B5CF6', '#F43F5E', '#F59E0B', '#06B6D4', '#EC4899', '#6366F1'];
+function avatarColor(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+// Normalisasi no HP → link wa.me (0 depan → 62).
+function waLink(phone: string): string {
+  const digits = phone.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  return `https://wa.me/${intl}`;
+}
+
+// Label + warna badge status order terakhir.
+function statusBadge(status: string): { label: string; bg: string; text: string; dot: string } {
+  const s = (status || '').toUpperCase();
+  if (s === 'DONE' || s === 'SELESAI') return { label: 'Selesai', bg: '#DCFCE7', text: '#15803D', dot: '#22C55E' };
+  if (s === 'IN_PROGRESS' || s === 'PROSES_PRODUKSI') return { label: 'Proses Produksi', bg: '#FFEDD5', text: '#C2410C', dot: '#F97316' };
+  if (s === 'CONFIRMED') return { label: 'Dikonfirmasi', bg: '#DBEAFE', text: '#1D4ED8', dot: '#3B82F6' };
+  if (s === 'PENDING') return { label: 'Pending', bg: '#FEF9C3', text: '#A16207', dot: '#EAB308' };
+  if (s === 'SELLING') return { label: 'Lead', bg: '#F1F5F9', text: '#475569', dot: '#94A3B8' };
+  if (!s) return { label: '—', bg: '#F1F5F9', text: '#64748B', dot: '#CBD5E1' };
+  return { label: status, bg: '#F1F5F9', text: '#475569', dot: '#94A3B8' };
+}
+
+const PAGE_SIZES = [10, 25, 50, 100];
 
 export default function AllCustomerPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [kab, setKab] = useState('');
+  const [sumber, setSumber] = useState('');
+  const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [downloading, setDownloading] = useState(false);
 
@@ -54,27 +92,34 @@ export default function AllCustomerPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const kabOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) if (r.customer_kabupaten) set.add(r.customer_kabupaten);
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [rows]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(r =>
-      r.customer_nama.toLowerCase().includes(q)
-      || r.customer_phone.toLowerCase().includes(q)
-      || r.customer_provinsi.toLowerCase().includes(q)
-      || r.customer_kabupaten.toLowerCase().includes(q)
-      || r.customer_kecamatan.toLowerCase().includes(q)
-      || r.customer_desa.toLowerCase().includes(q)
-      || r.customer_alamat.toLowerCase().includes(q)
-      || r.no_order.toLowerCase().includes(q)
-      || r.items.some(i => i.paket.toLowerCase().includes(q))
-    );
-  }, [rows, search]);
+    return rows.filter(r => {
+      if (kab && r.customer_kabupaten !== kab) return false;
+      if (sumber === 'Langsung' && r.sumber !== 'Langsung') return false;
+      if (sumber === 'Reseller' && !r.sumber.startsWith('Reseller')) return false;
+      if (!q) return true;
+      return (
+        r.customer_nama.toLowerCase().includes(q)
+        || r.customer_phone.toLowerCase().includes(q)
+        || r.customer_kabupaten.toLowerCase().includes(q)
+        || r.customer_provinsi.toLowerCase().includes(q)
+        || r.sumber.toLowerCase().includes(q)
+      );
+    });
+  }, [rows, search, kab, sumber]);
 
-  useEffect(() => { setPage(1); }, [search]);
+  useEffect(() => { setPage(1); }, [search, kab, sumber, pageSize]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   async function handleDownload() {
     if (filtered.length === 0) return;
@@ -83,52 +128,24 @@ export default function AllCustomerPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const XLSX = (await import('xlsx-js-style')).default as any;
       const sheetData: (string | number)[][] = [];
-      sheetData.push([
-        'No Order', 'Tanggal Order',
-        'Nama Customer', 'No HP',
-        'Alamat Lengkap', 'Desa/Kelurahan', 'Kecamatan', 'Kabupaten/Kota', 'Provinsi',
-        'Items', 'Total Qty',
-        'Nominal Order',
-      ]);
+      sheetData.push(['Nama Customer', 'Kabupaten/Kota', 'Provinsi', 'No HP', 'Terakhir Order', 'Status Terakhir', 'Nominal Transaksi', 'Jumlah Transaksi', 'Sumber']);
       for (const r of filtered) {
-        const itemsStr = r.items.map(i => `${i.paket} x ${i.qty}`).join('; ');
-        const totalQty = r.items.reduce((s, i) => s + i.qty, 0);
         sheetData.push([
-          r.no_order,
-          fmtDate(r.tanggal_order),
-          r.customer_nama,
-          r.customer_phone,
-          r.customer_alamat,
-          r.customer_desa,
-          r.customer_kecamatan,
-          r.customer_kabupaten,
-          r.customer_provinsi,
-          itemsStr,
-          totalQty,
-          r.nominal_order,
+          r.customer_nama, r.customer_kabupaten, r.customer_provinsi, r.customer_phone,
+          r.last_order_date, statusBadge(r.last_order_status).label,
+          r.total_nominal, r.jumlah_transaksi, r.sumber,
         ]);
       }
       const ws = XLSX.utils.aoa_to_sheet(sheetData);
-      const headerStyle = {
-        font: { bold: true, color: { rgb: 'FFFFFF' } },
-        fill: { fgColor: { rgb: '1f2937' } },
-        alignment: { horizontal: 'center', vertical: 'center' },
-      };
+      const headerStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: 'EA580C' } }, alignment: { horizontal: 'center', vertical: 'center' } };
       for (let c = 0; c < sheetData[0].length; c++) {
         const addr = XLSX.utils.encode_cell({ r: 0, c });
         if (ws[addr]) ws[addr].s = headerStyle;
       }
-      ws['!cols'] = [
-        { wch: 12 }, { wch: 12 },
-        { wch: 28 }, { wch: 16 },
-        { wch: 38 }, { wch: 18 }, { wch: 18 }, { wch: 22 }, { wch: 22 },
-        { wch: 40 }, { wch: 10 },
-        { wch: 16 },
-      ];
+      ws['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 24 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'All Customer');
-      const stamp = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `all-customer-${stamp}.xlsx`);
+      XLSX.writeFile(wb, `all-customer-${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (e) {
       console.error('Excel download failed:', e);
       alert('Gagal mengunduh Excel: ' + String(e));
@@ -137,153 +154,133 @@ export default function AllCustomerPage() {
     }
   }
 
-  if (loading) return (
-    <div className="space-y-4">
-      <div className="h-10 bg-white/[0.03] rounded-lg animate-pulse" />
-      <div className="h-12 bg-white/[0.03] rounded-xl animate-pulse" />
-      <div className="h-96 bg-white/[0.03] rounded-xl animate-pulse" />
-    </div>
-  );
+  const totalNominalAll = useMemo(() => filtered.reduce((s, r) => s + r.total_nominal, 0), [filtered]);
 
   return (
-    <div className="space-y-5">
-      {/* Hero header */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-cyan-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
-        <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/25 to-cyan-500/5 border border-cyan-500/25 grid place-items-center shrink-0">
-              <svg className="w-5 h-5 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">All Customer</h1>
-              <p className="text-[13px] text-slate-300 mt-0.5">
-                Data lengkap semua customer yang tercatat di order · Total <strong className="text-white">{rows.length}</strong> order.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={handleDownload}
-            disabled={downloading || filtered.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+    <div className="kvx-surface rounded-2xl bg-[#F5F6F8] border border-slate-200/70 p-4 sm:p-6 min-h-[70vh]">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-[22px] font-extrabold text-slate-800 tracking-tight">Kontak Customer</h1>
+          <p className="text-[13px] text-slate-500 mt-0.5">
+            {loading ? 'Memuat…' : <>Total <strong className="text-slate-700">{rows.length}</strong> customer · {rupiah(totalNominalAll)} nilai transaksi</>}
+          </p>
+        </div>
+        <button
+          onClick={handleDownload}
+          disabled={downloading || filtered.length === 0}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+        >
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          {downloading ? 'Menyiapkan…' : `Excel (${filtered.length})`}
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+        <Select label="Kab/Kota" value={kab} onChange={setKab} options={[{ v: '', l: 'Semua kab/kota' }, ...kabOptions.map(k => ({ v: k, l: k }))]} />
+        <Select label="Sumber" value={sumber} onChange={setSumber} options={[{ v: '', l: 'Semua sumber' }, { v: 'Langsung', l: 'Langsung' }, { v: 'Reseller', l: 'Reseller' }]} />
+        <div>
+          <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Cari</label>
+          <div className="relative">
+            <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
             </svg>
-            {downloading ? 'Menyiapkan...' : `Excel (${filtered.length})`}
-          </button>
+            <input
+              type="text" value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="Nama, no HP, wilayah…"
+              className="w-full pl-9 pr-3 h-[42px] rounded-xl bg-white border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+            />
+          </div>
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-xl bg-red-500/10 border border-red-500/30 p-4 text-sm text-red-300">
-          {error}
-        </div>
-      )}
+      {error && <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-600 mb-4">{error}</div>}
 
-      {/* Search */}
-      <div className="relative">
-        <svg className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-        </svg>
-        <input
-          type="text"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Cari nama, no HP, wilayah, no order, paket..."
-          className="w-full pl-10 pr-4 py-3 rounded-xl bg-[#111827] border border-white/[0.06] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/30"
-        />
-      </div>
-
-      {/* Table */}
-      <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
+      {/* Table card */}
+      <div className="rounded-2xl bg-white border border-slate-200/80 overflow-hidden shadow-[0_1px_3px_rgba(16,24,40,0.04)]">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm" style={{ minWidth: 1500 }}>
-            <thead className="bg-white/[0.02]">
-              <tr>
-                <Th>No Order</Th>
-                <Th>Tanggal</Th>
-                <Th>Nama Customer</Th>
-                <Th>No HP</Th>
-                <Th>Alamat Lengkap</Th>
-                <Th>Desa</Th>
-                <Th>Kecamatan</Th>
-                <Th>Kabupaten/Kota</Th>
-                <Th>Provinsi</Th>
-                <Th>Items</Th>
-                <Th align="right">Qty</Th>
-                <Th align="right">Nominal Order</Th>
+          <table className="w-full text-sm" style={{ minWidth: 980 }}>
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200/80">
+                <Th>Nama</Th>
+                <Th>Kab/Kota</Th>
+                <Th>Terakhir Order</Th>
+                <Th align="right">Nominal Transaksi</Th>
+                <Th align="center">Jumlah Transaksi</Th>
+                <Th>Sumber</Th>
+                <Th>WhatsApp</Th>
               </tr>
             </thead>
             <tbody>
-              {pageRows.length === 0 ? (
+              {loading ? (
+                Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i} className="border-b border-slate-100">
+                    <td colSpan={7} className="px-4 py-4"><div className="h-6 bg-slate-100 rounded animate-pulse" /></td>
+                  </tr>
+                ))
+              ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-16 text-center">
-                    <svg className="w-12 h-12 mx-auto text-slate-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.2}>
+                  <td colSpan={7} className="py-16 text-center">
+                    <svg className="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
                     </svg>
-                    <p className="text-sm text-slate-500">
-                      {search ? 'Tidak ada hasil untuk pencarian ini.' : 'Belum ada data customer.'}
-                    </p>
+                    <p className="text-sm text-slate-400">{search || kab || sumber ? 'Tidak ada hasil untuk filter ini.' : 'Belum ada data customer.'}</p>
                   </td>
                 </tr>
               ) : (
                 pageRows.map(row => {
-                  const totalQty = row.items.reduce((s, i) => s + i.qty, 0);
+                  const badge = statusBadge(row.last_order_status);
+                  const wa = waLink(row.customer_phone);
                   return (
-                    <tr key={row.id} className="border-t border-white/[0.04] hover:bg-white/[0.02] transition-colors align-top">
-                      <Td>
-                        <span className="font-mono text-xs text-slate-300">{row.no_order || `ORD-${row.id}`}</span>
-                      </Td>
-                      <Td>
-                        <span className="text-xs text-slate-400 whitespace-nowrap">{fmtDate(row.tanggal_order) || '—'}</span>
-                      </Td>
-                      <Td>
-                        <span className="font-medium text-white">{row.customer_nama || '—'}</span>
-                      </Td>
-                      <Td>
-                        <span className="text-slate-300 whitespace-nowrap">{row.customer_phone || '—'}</span>
-                      </Td>
-                      <Td>
-                        <span className="text-slate-300 block max-w-[280px] line-clamp-2" title={row.customer_alamat}>
-                          {row.customer_alamat || '—'}
-                        </span>
-                      </Td>
-                      <Td>
-                        <span className="text-slate-300 whitespace-nowrap">{row.customer_desa || '—'}</span>
-                      </Td>
-                      <Td>
-                        <span className="text-slate-300 whitespace-nowrap">{row.customer_kecamatan || '—'}</span>
-                      </Td>
-                      <Td>
-                        <span className="text-slate-300 whitespace-nowrap">{row.customer_kabupaten || '—'}</span>
-                      </Td>
-                      <Td>
-                        <span className="text-slate-300 whitespace-nowrap">{row.customer_provinsi || '—'}</span>
-                      </Td>
-                      <Td>
-                        {row.items.length === 0 ? (
-                          <span className="text-slate-500 italic">—</span>
-                        ) : (
-                          <div className="flex flex-col gap-0.5 max-w-[260px]">
-                            {row.items.map((it, i) => (
-                              <span key={i} className="text-xs">
-                                <span className="text-blue-400 font-medium">{it.paket}</span>
-                                <span className="text-slate-400"> × </span>
-                                <span className="text-white font-semibold">{it.qty}</span>
-                              </span>
-                            ))}
+                    <tr key={row.key} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60 transition-colors">
+                      {/* Nama + avatar */}
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full grid place-items-center text-white text-xs font-bold shrink-0" style={{ background: avatarColor(row.customer_nama || '?') }}>
+                            {initials(row.customer_nama || '?')}
                           </div>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-800 truncate">{row.customer_nama || '—'}</div>
+                            {row.customer_provinsi && <div className="text-xs text-slate-400 truncate">{row.customer_provinsi}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      {/* Kab/Kota */}
+                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{row.customer_kabupaten || '—'}</td>
+                      {/* Terakhir order + status */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="text-slate-700">{fmtDate(row.last_order_date)}</div>
+                        <span className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: badge.bg, color: badge.text }}>
+                          <span className="w-1.5 h-1.5 rounded-full" style={{ background: badge.dot }} />
+                          {badge.label}
+                        </span>
+                      </td>
+                      {/* Nominal */}
+                      <td className="px-4 py-3 text-right font-semibold text-slate-800 whitespace-nowrap">{rupiah(row.total_nominal)}</td>
+                      {/* Jumlah transaksi */}
+                      <td className="px-4 py-3 text-center">
+                        <span className="inline-block min-w-[28px] px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">{row.jumlah_transaksi}</span>
+                      </td>
+                      {/* Sumber */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {row.sumber === 'Langsung' ? (
+                          <span className="text-slate-500 text-xs">Langsung</span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 text-xs font-medium">{row.sumber}</span>
                         )}
-                      </Td>
-                      <Td align="right">
-                        <span className="text-white font-semibold">{totalQty}</span>
-                      </Td>
-                      <Td align="right">
-                        <span className="text-white whitespace-nowrap">{rupiah(row.nominal_order)}</span>
-                      </Td>
+                      </td>
+                      {/* WhatsApp */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {wa ? (
+                          <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 text-sm font-medium">
+                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 001.51 5.26l-.999 3.648 3.979-1.207z" /></svg>
+                            {row.customer_phone}
+                          </a>
+                        ) : <span className="text-slate-400 text-xs">—</span>}
+                      </td>
                     </tr>
                   );
                 })
@@ -293,20 +290,21 @@ export default function AllCustomerPage() {
         </div>
 
         {/* Pagination */}
-        {filtered.length > 0 && (
-          <div className="flex items-center justify-between flex-wrap gap-3 px-6 py-4 border-t border-white/[0.06]">
-            <p className="text-xs text-slate-500">
-              Menampilkan {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} dari {filtered.length}
-            </p>
+        {!loading && filtered.length > 0 && (
+          <div className="flex items-center justify-between flex-wrap gap-3 px-4 sm:px-5 py-3.5 border-t border-slate-200/80 bg-slate-50/40">
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>Tampilkan</span>
+              <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="rounded-lg bg-white border border-slate-200 px-2 py-1 text-slate-700 focus:outline-none focus:border-orange-400">
+                {PAGE_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <span>baris · Menampilkan {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} dari {filtered.length}</span>
+            </div>
             {totalPages > 1 && (
               <div className="flex items-center gap-1">
                 <PageBtn disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>‹</PageBtn>
                 {buildPageRange(safePage, totalPages).map((p, i) =>
-                  p === '…' ? (
-                    <span key={`gap-${i}`} className="px-2 text-slate-600">…</span>
-                  ) : (
-                    <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>
-                  )
+                  p === '…' ? <span key={`g-${i}`} className="px-2 text-slate-300">…</span>
+                    : <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>
                 )}
                 <PageBtn disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>›</PageBtn>
               </div>
@@ -319,35 +317,28 @@ export default function AllCustomerPage() {
 }
 
 function Th({ children, align = 'left' }: { children: React.ReactNode; align?: 'left' | 'right' | 'center' }) {
-  const alignCls = align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left';
+  const a = align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left';
+  return <th className={`text-[11px] text-slate-400 font-semibold ${a} px-4 py-3 uppercase tracking-wider whitespace-nowrap`}>{children}</th>;
+}
+
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { v: string; l: string }[] }) {
   return (
-    <th className={`text-[11px] text-slate-500 font-medium ${alignCls} px-4 py-3.5 uppercase tracking-wider whitespace-nowrap`}>
-      {children}
-    </th>
+    <div>
+      <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{label}</label>
+      <select value={value} onChange={e => onChange(e.target.value)}
+        className="w-full h-[42px] rounded-xl bg-white border border-slate-200 px-3 text-sm text-slate-700 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100">
+        {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
+      </select>
+    </div>
   );
 }
 
-function Td({ children, align = 'left' }: { children: React.ReactNode; align?: 'left' | 'right' | 'center' }) {
-  const alignCls = align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left';
-  return <td className={`px-4 py-3 ${alignCls}`}>{children}</td>;
-}
-
-function PageBtn({ children, onClick, disabled, active }: {
-  children: React.ReactNode;
-  onClick?: () => void;
-  disabled?: boolean;
-  active?: boolean;
-}) {
+function PageBtn({ children, onClick, disabled, active }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean; active?: boolean }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
+    <button onClick={onClick} disabled={disabled}
       className={`min-w-[34px] h-[34px] px-2 rounded-lg text-sm font-medium transition-colors ${
-        active
-          ? 'bg-blue-600 text-white'
-          : 'text-slate-400 hover:text-white hover:bg-white/[0.05] disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400'
-      }`}
-    >
+        active ? 'bg-orange-500 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent'
+      }`}>
       {children}
     </button>
   );

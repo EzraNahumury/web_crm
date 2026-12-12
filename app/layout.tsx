@@ -1,11 +1,18 @@
 import type { Metadata } from 'next';
-import { Geist } from 'next/font/google';
+import { Poppins } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
 import { ToastProvider } from '@/lib/toast';
 import { ThemeProvider } from '@/lib/theme-context';
 
-const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
+// Font global = Poppins (mengikuti gaya konvexa). Dimuat sebagai CSS var
+// --font-poppins; globals.css memetakan --font-sans ke var ini.
+const poppins = Poppins({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800'],
+  variable: '--font-poppins',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Produksi Manager – AYRES',
@@ -24,7 +31,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className={`${geist.variable} antialiased`}>
+      <body className={`${poppins.variable} antialiased`}>
         <ThemeProvider>
           <AuthProvider><ToastProvider>{children}</ToastProvider></AuthProvider>
         </ThemeProvider>
