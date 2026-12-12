@@ -5,7 +5,7 @@
 // Baseline (day 0) = tanggal Approval Design mulai (wo_progress row
 // 'Approval Design' status TERSEDIA).
 //
-// Tiga stage same-day (QC Jersey, Steam Jersey, QC Final dan Packing)
+// Stage same-day (QC Jersey, Steam Jersey, Packing, Barang Jadi - Siap Kirim)
 // pakai durasi 0 — dilakukan di hari yang sama dengan stage sebelumnya.
 //
 // Stage pre-produksi (Waiting List, Approval WO) dan pasca (Shipment)
@@ -30,7 +30,9 @@ export const STAGE_DURATIONS: Record<string, number> = {
   'QC Jersey': 1,              // pasangan QC Jersey + Steam Jersey = +1 hari
   'Steam Jersey': 0,           // same-day dengan QC Jersey
   'Finishing': 1,
-  'QC Final dan Packing': 1,   // QC & Packing dilakukan pada hari yang sama = +1
+  'QC Final': 1,                // QC akhir = +1 hari kerja
+  'Packing': 0,                 // packing same-day dengan QC Final
+  'Barang Jadi - Siap Kirim': 0, // barang jadi siap kirim = same-day (holding)
 };
 
 // Urutan resmi produksi yang dihitung untuk target selesai. Waiting
@@ -50,7 +52,9 @@ export const STAGE_ORDER: string[] = [
   'QC Jersey',
   'Steam Jersey',
   'Finishing',
-  'QC Final dan Packing',
+  'QC Final',
+  'Packing',
+  'Barang Jadi - Siap Kirim',
 ];
 
 /**
@@ -76,15 +80,16 @@ export function computeStageTargets(
 }
 
 /**
- * Target selesai keseluruhan WO (QC Final dan Packing) berdasarkan
- * tanggal Approval Design mulai.
+ * Target selesai keseluruhan WO (tahap produksi terakhir sebelum Shipment =
+ * 'Barang Jadi - Siap Kirim') berdasarkan tanggal Approval Design mulai.
+ * Packing & Barang Jadi durasinya 0 → target tetap sama dgn QC Final (lama).
  */
 export function computeTargetSelesai(
   approvalDesignStartISO: string,
   holidays: Set<string>,
 ): string {
   const targets = computeStageTargets(approvalDesignStartISO, holidays);
-  return targets['QC Final dan Packing'] || '';
+  return targets['Barang Jadi - Siap Kirim'] || '';
 }
 
 /**
@@ -144,7 +149,9 @@ export const STAGE_CAPACITY: Record<string, StageCapacity | null> = {
   'QC Jersey': { limit: 200, unit: 'pcs' },
   'Steam Jersey': { limit: 200, unit: 'pcs' },
   'Finishing': { limit: 250, unit: 'pcs' },
-  'QC Final dan Packing': { limit: 250, unit: 'pcs' },
+  'QC Final': { limit: 250, unit: 'pcs' },
+  'Packing': { limit: 250, unit: 'pcs' },
+  'Barang Jadi - Siap Kirim': null,
   'Shipment': null,
 };
 

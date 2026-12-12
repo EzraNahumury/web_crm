@@ -35,7 +35,7 @@ const PROD_STAGES = [
   'Waiting List', 'Proofing', 'Approval Design', 'Approval Pattern',
   'Approval WO', 'Printing Layout', 'Approval Layout', 'Printing Process',
   'Sublim Press', 'Fabric Cutting', 'QC Panel Process', 'Sewing',
-  'QC Jersey', 'Steam Jersey', 'Finishing', 'QC Final dan Packing',
+  'QC Jersey', 'Steam Jersey', 'Finishing', 'QC Final', 'Packing', 'Barang Jadi - Siap Kirim',
   'Shipment',
 ];
 

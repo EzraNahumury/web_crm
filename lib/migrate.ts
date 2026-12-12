@@ -2258,6 +2258,63 @@ const MIGRATIONS: Migration[] = [
       ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
     ],
   },
+  {
+    // Split tahap gabungan 'QC Final dan Packing' jadi 3 tahap:
+    //   QC Final  → Packing → Barang Jadi - Siap Kirim → Shipment
+    // 'Barang Jadi - Siap Kirim' = WO sudah jadi tapi belum dikirim
+    // (biar customer tidak nanya). QC Final tetap stage keputusan pass/fail
+    // (REJECT) + tetap jadi stage sebelum Shipment yang memicu pelunasan.
+    //
+    // Idempotent: rename 0 baris kalau sudah 'QC Final'; INSERT pakai NOT
+    // EXISTS; renumber ke nilai tetap; backfill wo_progress pakai NOT EXISTS.
+    //
+    // Backfill AMAN (tanpa regresi): WO yang tahap gabungannya sudah SELESAI
+    // → Packing + Barang Jadi ikut SELESAI (pakai completed_at lama supaya
+    // laporan harian tetap akurat). Shipment & current_stage_id WO lama TIDAK
+    // disentuh — WO in-flight tetap di posisinya. WO baru otomatis dapat 3
+    // tahap sebagai stop nyata lewat alur pembuatan WO (buat wo_progress BELUM
+    // untuk semua production_stages aktif).
+    name: '112_split_qc_final_packing',
+    up: [
+      // 1. Rename tahap gabungan → 'QC Final' (id, wo_progress, current_stage_id tetap).
+      "UPDATE `production_stages` SET `nama` = 'QC Final' WHERE `nama` = 'QC Final dan Packing'",
+      // 2. Insert 2 tahap baru (idempotent, pola migrasi 016).
+      "INSERT INTO `production_stages` (`nama`, `urutan`, `active`) SELECT 'Packing', 190, 1 WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM `production_stages`) p WHERE p.`nama` = 'Packing')",
+      "INSERT INTO `production_stages` (`nama`, `urutan`, `active`) SELECT 'Barang Jadi - Siap Kirim', 191, 1 WHERE NOT EXISTS (SELECT 1 FROM (SELECT * FROM `production_stages`) p WHERE p.`nama` = 'Barang Jadi - Siap Kirim')",
+      // 3. Renumber semua tahap aktif ke urutan kanonik (deterministic).
+      "UPDATE `production_stages` SET `urutan` = 1,  `active` = 1 WHERE `nama` = 'Waiting List'",
+      "UPDATE `production_stages` SET `urutan` = 2,  `active` = 1 WHERE `nama` = 'Proofing'",
+      "UPDATE `production_stages` SET `urutan` = 3,  `active` = 1 WHERE `nama` = 'Approval Proofing'",
+      "UPDATE `production_stages` SET `urutan` = 4,  `active` = 1 WHERE `nama` = 'Revisi'",
+      "UPDATE `production_stages` SET `urutan` = 5,  `active` = 1 WHERE `nama` = 'Approval Design'",
+      "UPDATE `production_stages` SET `urutan` = 6,  `active` = 1 WHERE `nama` = 'Approval Pattern'",
+      "UPDATE `production_stages` SET `urutan` = 7,  `active` = 1 WHERE `nama` = 'Approval WO'",
+      "UPDATE `production_stages` SET `urutan` = 8,  `active` = 1 WHERE `nama` = 'Printing Layout'",
+      "UPDATE `production_stages` SET `urutan` = 9,  `active` = 1 WHERE `nama` = 'Approval Layout'",
+      "UPDATE `production_stages` SET `urutan` = 10, `active` = 1 WHERE `nama` = 'Printing Process'",
+      "UPDATE `production_stages` SET `urutan` = 11, `active` = 1 WHERE `nama` = 'Sublim Press'",
+      "UPDATE `production_stages` SET `urutan` = 12, `active` = 1 WHERE `nama` = 'Fabric Cutting'",
+      "UPDATE `production_stages` SET `urutan` = 13, `active` = 1 WHERE `nama` = 'QC Panel Process'",
+      "UPDATE `production_stages` SET `urutan` = 14, `active` = 1 WHERE `nama` = 'Sewing'",
+      "UPDATE `production_stages` SET `urutan` = 15, `active` = 1 WHERE `nama` = 'QC Jersey'",
+      "UPDATE `production_stages` SET `urutan` = 16, `active` = 1 WHERE `nama` = 'Steam Jersey'",
+      "UPDATE `production_stages` SET `urutan` = 17, `active` = 1 WHERE `nama` = 'Finishing'",
+      "UPDATE `production_stages` SET `urutan` = 18, `active` = 1 WHERE `nama` = 'QC Final'",
+      "UPDATE `production_stages` SET `urutan` = 19, `active` = 1 WHERE `nama` = 'Packing'",
+      "UPDATE `production_stages` SET `urutan` = 20, `active` = 1 WHERE `nama` = 'Barang Jadi - Siap Kirim'",
+      "UPDATE `production_stages` SET `urutan` = 21, `active` = 1 WHERE `nama` = 'Shipment'",
+      // 4. Beri akses 2 tahap baru ke role yang sudah punya QC Final (pass akses sama).
+      "INSERT INTO `role_stage_access` (`role_id`, `stage_id`) SELECT a.`role_id`, ps.`id` FROM `role_stage_access` a JOIN `production_stages` qf ON qf.`id` = a.`stage_id` AND qf.`nama` = 'QC Final' JOIN `production_stages` ps ON ps.`nama` = 'Packing' WHERE NOT EXISTS (SELECT 1 FROM `role_stage_access` x WHERE x.`role_id` = a.`role_id` AND x.`stage_id` = ps.`id`)",
+      "INSERT INTO `role_stage_access` (`role_id`, `stage_id`) SELECT a.`role_id`, ps.`id` FROM `role_stage_access` a JOIN `production_stages` qf ON qf.`id` = a.`stage_id` AND qf.`nama` = 'QC Final' JOIN `production_stages` ps ON ps.`nama` = 'Barang Jadi - Siap Kirim' WHERE NOT EXISTS (SELECT 1 FROM `role_stage_access` x WHERE x.`role_id` = a.`role_id` AND x.`stage_id` = ps.`id`)",
+      // 5. Backfill wo_progress: buat baris BELUM untuk 2 tahap baru di tiap WO.
+      "INSERT INTO `wo_progress` (`work_order_id`, `stage_id`, `status`) SELECT w.`id`, ps.`id`, 'BELUM' FROM `work_orders` w JOIN `production_stages` ps ON ps.`nama` = 'Packing' WHERE NOT EXISTS (SELECT 1 FROM `wo_progress` x WHERE x.`work_order_id` = w.`id` AND x.`stage_id` = ps.`id`)",
+      "INSERT INTO `wo_progress` (`work_order_id`, `stage_id`, `status`) SELECT w.`id`, ps.`id`, 'BELUM' FROM `work_orders` w JOIN `production_stages` ps ON ps.`nama` = 'Barang Jadi - Siap Kirim' WHERE NOT EXISTS (SELECT 1 FROM `wo_progress` x WHERE x.`work_order_id` = w.`id` AND x.`stage_id` = ps.`id`)",
+      // 6. WO yang QC Final (tahap gabungan lama) sudah SELESAI → 2 tahap baru
+      //    ikut SELESAI, pakai completed_at QC Final. Tanpa sentuh Shipment.
+      "UPDATE `wo_progress` pkp JOIN `production_stages` pk ON pk.`id` = pkp.`stage_id` AND pk.`nama` = 'Packing' JOIN `wo_progress` qfp ON qfp.`work_order_id` = pkp.`work_order_id` JOIN `production_stages` qf ON qf.`id` = qfp.`stage_id` AND qf.`nama` = 'QC Final' SET pkp.`status` = 'SELESAI', pkp.`started_at` = IFNULL(pkp.`started_at`, qfp.`completed_at`), pkp.`completed_at` = IFNULL(pkp.`completed_at`, qfp.`completed_at`) WHERE qfp.`status` = 'SELESAI' AND pkp.`status` = 'BELUM'",
+      "UPDATE `wo_progress` bjp JOIN `production_stages` bj ON bj.`id` = bjp.`stage_id` AND bj.`nama` = 'Barang Jadi - Siap Kirim' JOIN `wo_progress` qfp ON qfp.`work_order_id` = bjp.`work_order_id` JOIN `production_stages` qf ON qf.`id` = qfp.`stage_id` AND qf.`nama` = 'QC Final' SET bjp.`status` = 'SELESAI', bjp.`started_at` = IFNULL(bjp.`started_at`, qfp.`completed_at`), bjp.`completed_at` = IFNULL(bjp.`completed_at`, qfp.`completed_at`) WHERE qfp.`status` = 'SELESAI' AND bjp.`status` = 'BELUM'",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {

@@ -604,12 +604,12 @@ export function buildSample(): Feed {
     })(),
     reject: {
       total: 4,
-      byProcess: [{ proses: 'QC Panel Process', count: 2 }, { proses: 'Sewing', count: 1 }, { proses: 'QC Final dan Packing', count: 1 }],
+      byProcess: [{ proses: 'QC Panel Process', count: 2 }, { proses: 'Sewing', count: 1 }, { proses: 'QC Final', count: 1 }],
       items: [
         { cust: 'PS Bintang Timur', proses: 'QC Panel Process', deadline: isoPlus(2), jumlah: 96, at: isoPlus(-1), status: 'PENDING' },
         { cust: 'FC Garuda Muda', proses: 'Sewing', deadline: isoPlus(1), jumlah: 48, at: isoPlus(-1), status: 'PENDING' },
         { cust: 'CV Sinar Abadi', proses: 'QC Panel Process', deadline: isoPlus(4), jumlah: 60, at: isoPlus(-2), status: 'PENDING' },
-        { cust: 'Tim Voli Merdeka', proses: 'QC Final dan Packing', deadline: isoPlus(3), jumlah: 60, at: isoPlus(-2), status: 'PENDING' },
+        { cust: 'Tim Voli Merdeka', proses: 'QC Final', deadline: isoPlus(3), jumlah: 60, at: isoPlus(-2), status: 'PENDING' },
       ],
     },
     sla: {

@@ -32,13 +32,13 @@ const PROD_STAGES = [
   'Waiting List', 'Proofing', 'Approval Proofing', 'Revisi', 'Approval Design', 'Approval Pattern',
   'Approval WO', 'Printing Layout', 'Approval Layout', 'Printing Process',
   'Sublim Press', 'Fabric Cutting', 'QC Panel Process', 'Sewing',
-  'QC Jersey', 'Steam Jersey', 'Finishing', 'QC Final dan Packing',
+  'QC Jersey', 'Steam Jersey', 'Finishing', 'QC Final', 'Packing', 'Barang Jadi - Siap Kirim',
   'Shipment',
 ];
 
-// Stages that offer the Reject flow. QC Panel Process, Sewing, and
-// QC Final dan Packing semua branch pada pass/fail decision.
-const REJECT_STAGES = new Set(['QC Panel Process', 'Sewing', 'QC Jersey', 'QC Final dan Packing']);
+// Stages that offer the Reject flow. QC Panel Process, Sewing, QC Jersey, dan
+// QC Final semua branch pada pass/fail decision.
+const REJECT_STAGES = new Set(['QC Panel Process', 'Sewing', 'QC Jersey', 'QC Final']);
 
 // Format ISO YYYY-MM-DD → "12 Sep 2026" untuk label short.
 function fmtDateLabel(iso: string): string {
@@ -93,7 +93,7 @@ export default function ProduksiPage() {
   const [rejects, setRejects] = useState<Row[]>([]);
 
   // Pelunasan flow state — pop-up modal saat operator klik Selesai
-  // & Lanjut di stage QC Final dan Packing.
+  // & Lanjut di stage Shipment (tahap terakhir).
   const [pelunasanItem, setPelunasanItem] = useState<Row | null>(null);
   const [pelunasanFile, setPelunasanFile] = useState<File | null>(null);
   const [pelunasanBukti, setPelunasanBukti] = useState<string | null>(null);
@@ -508,10 +508,10 @@ export default function ProduksiPage() {
       const targets = computeStageTargets(start, holidays);
 
       // Compute deadline final dari orders (konsisten dengan CS Orders).
-      // Fallback ke QC Final dan Packing target (perhitungan lama) kalau
-      // orders data tidak ada (edge case).
+      // Fallback ke target tahap produksi terakhir ('Barang Jadi - Siap
+      // Kirim', perhitungan lama) kalau orders data tidak ada (edge case).
       const ord = ordersById[Number(wo.order_id)];
-      let targetSelesai = targets['QC Final dan Packing'] || '';
+      let targetSelesai = targets['Barang Jadi - Siap Kirim'] || '';
       if (ord) {
         const deadlineFromOrder = computeDeadlineLock({
           pilihanPaket: ord.pilihan_paket,
@@ -912,14 +912,14 @@ export default function ProduksiPage() {
   }
 
   // Shipment "Partial Finished": tandai WO finished sebagian + kembalikan ke
-  // QC Final dan Packing. Deadline dibekukan (warning lewat deadline final
+  // QC Final. Deadline dibekukan (warning lewat deadline final
   // berhenti tampil). Tanggal finished = hari klik.
   async function handlePartialFinished(item: Row) {
-    const qcStage = stages.find((s: Row) => String(s.nama) === 'QC Final dan Packing');
-    if (!qcStage) { toast.error('Gagal', 'Stage QC Final dan Packing tidak ditemukan.'); return; }
+    const qcStage = stages.find((s: Row) => String(s.nama) === 'QC Final');
+    if (!qcStage) { toast.error('Gagal', 'Stage QC Final tidak ditemukan.'); return; }
     const yes = await toast.confirm({
       title: 'Partial Finished?',
-      message: `WO ${item.wo?.no_wo || ''} ditandai Partial Finished dan dikembalikan ke QC Final dan Packing. Deadline berhenti berjalan.`,
+      message: `WO ${item.wo?.no_wo || ''} ditandai Partial Finished dan dikembalikan ke QC Final. Deadline berhenti berjalan.`,
       type: 'warning',
       confirmText: 'Ya, Partial Finished',
     });
@@ -931,7 +931,7 @@ export default function ProduksiPage() {
       if (qcProg) await dbUpdate('wo_progress', qcProg.id, { status: 'TERSEDIA', completed_at: null });
       else await dbCreate('wo_progress', { work_order_id: item.work_order_id, stage_id: qcStage.id, status: 'TERSEDIA' });
       await dbUpdate('work_orders', item.work_order_id, { current_stage_id: qcStage.id, finished_partial_at: todayISO, status: 'PROSES_PRODUKSI' });
-      toast.success('Partial Finished', `WO kembali ke QC Final dan Packing. Tgl finished partial: ${fmtDateLabel(todayISO)}.`);
+      toast.success('Partial Finished', `WO kembali ke QC Final. Tgl finished partial: ${fmtDateLabel(todayISO)}.`);
       await fetchData();
     } catch (e) { toast.error('Gagal', String(e)); }
   }
@@ -966,7 +966,7 @@ export default function ProduksiPage() {
     const rejectPending = activeReject && String(activeReject.status).toUpperCase() === 'PENDING';
     const rejectReturned = activeReject && String(activeReject.status).toUpperCase() === 'RETURNED';
     const pelunasanPending = isPelunasanPending(item);
-    // Target selesai per WO (QC Final dan Packing). Kalau tanggal
+    // Target selesai per WO (Barang Jadi - Siap Kirim). Kalau tanggal
     // Approval Design belum tercatat, targetInfo tidak muncul.
     const targetInfo = woTargets[Number(wo.id)];
     const targetSelesaiStage = targetInfo?.targets?.[activeStage] || '';
@@ -1541,7 +1541,7 @@ export default function ProduksiPage() {
                       <>
                         <button onClick={() => handlePartialFinished(item)}
                           className="text-xs font-medium text-sky-300 border border-sky-500/20 bg-sky-500/10 px-3 py-1.5 rounded-lg hover:bg-sky-500/20 transition-colors"
-                          title="Tandai selesai sebagian → kembali ke QC Final dan Packing, deadline berhenti">
+                          title="Tandai selesai sebagian → kembali ke QC Final, deadline berhenti">
                           Partial Finished
                         </button>
                         <button onClick={() => handleFullFinished(item)}
@@ -1910,7 +1910,7 @@ function VisualisasiModal({ onClose, progress, wos, stages }: VisualisasiModalPr
       }
       list.push({
         stage,
-        shortLabel: stage.replace('QC Final dan Packing', 'QC Final')
+        shortLabel: stage.replace('Barang Jadi - Siap Kirim', 'Brg Jadi')
           .replace('QC Panel Process', 'QC Panel')
           .replace('Printing Layout', 'Print Layout')
           .replace('Printing Process', 'Printing')

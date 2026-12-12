@@ -56,7 +56,7 @@ function tipeLabel(t: string): string {
 
 // Tab filter = STEP produksi yang punya reject (bukan status). Sinkron dengan
 // REJECT_STAGES di produksi/page.tsx.
-const REJECT_STAGE_TABS = ['QC Panel Process', 'Sewing', 'QC Jersey', 'QC Final dan Packing'];
+const REJECT_STAGE_TABS = ['QC Panel Process', 'Sewing', 'QC Jersey', 'QC Final'];
 // Reject yang sudah selesai (revisi kelar) atau dibatalkan tidak ditampilkan.
 const HIDDEN_STATUSES = new Set(['RESOLVED', 'CANCELLED']);
 type Filter = string; // 'ALL' | salah satu REJECT_STAGE_TABS
@@ -185,7 +185,7 @@ export default function TrackingRejectPage() {
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Tracking Reject</h1>
             <p className="text-[13px] text-slate-300 mt-0.5 max-w-2xl">
               Permintaan reject bahan dari produksi, dikelompokkan per step (QC Panel Process,
-              Sewing, QC Jersey, QC Final dan Packing) lalu per customer. Reject yang sudah
+              Sewing, QC Jersey, QC Final) lalu per customer. Reject yang sudah
               selesai revisi otomatis hilang dari sini.
             </p>
           </div>

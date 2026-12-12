@@ -24,7 +24,7 @@ export const PROD_STAGES_ORDER = [
   'Waiting List', 'Proofing', 'Approval Proofing', 'Revisi', 'Approval Design', 'Approval Pattern',
   'Approval WO', 'Printing Layout', 'Approval Layout', 'Printing Process',
   'Sublim Press', 'Fabric Cutting', 'QC Panel Process', 'Sewing',
-  'QC Jersey', 'Steam Jersey', 'Finishing', 'QC Final dan Packing',
+  'QC Jersey', 'Steam Jersey', 'Finishing', 'QC Final', 'Packing', 'Barang Jadi - Siap Kirim',
   'Shipment',
 ] as const;
 

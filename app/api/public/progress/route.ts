@@ -27,12 +27,12 @@ const BASE_RATE_POIN = 5000;
 const TARGET_POIN_HARIAN = 340;
 
 // Stage produksi tempat reject bisa terjadi (report 3).
-const REJECT_STAGES = ['QC Panel Process', 'Sewing', 'QC Final dan Packing'];
+const REJECT_STAGES = ['QC Panel Process', 'Sewing', 'QC Final'];
 // Fase "perbanyak" = tahap produksi setelah layout siap sampai packing.
 const PERBANYAK_STAGES = new Set([
   'Printing Layout', 'Approval Layout', 'Printing Process', 'Sublim Press',
   'Fabric Cutting', 'QC Panel Process', 'Sewing', 'QC Jersey', 'Steam Jersey',
-  'Finishing', 'QC Final dan Packing',
+  'Finishing', 'QC Final', 'Packing', 'Barang Jadi - Siap Kirim',
 ]);
 const PROOFING_STAGES = new Set(['Proofing']);
 
