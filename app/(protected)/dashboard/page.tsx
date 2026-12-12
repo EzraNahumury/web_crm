@@ -18,6 +18,37 @@ function monthEndISO(y: number, m: number) {
 function fmtRp(n: number): string { return 'Rp ' + Math.round(n || 0).toLocaleString('id-ID'); }
 function pctOf(part: number, whole: number): number { return whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0; }
 
+// Avatar inisial berwarna (gaya konvexa) — dipakai di Invoice/Aktivitas terbaru.
+const AVATAR_COLORS = ['#0EA5A4', '#3B82F6', '#10B981', '#F97316', '#8B5CF6', '#F43F5E', '#F59E0B', '#06B6D4', '#EC4899', '#6366F1'];
+function avatarColor(name: string): string {
+  let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+function initials(name: string): string {
+  const p = name.trim().split(/\s+/).filter(Boolean);
+  if (p.length === 0) return '?';
+  return (p.length === 1 ? p[0].slice(0, 2) : p[0][0] + p[1][0]).toUpperCase();
+}
+// "Hari ini" / "x hari lalu" dari tanggal ISO.
+function relTimeFromISO(iso: string): string {
+  const d = String(iso || '').slice(0, 10);
+  if (!d) return '';
+  const [y, m, dd] = d.split('-').map(Number);
+  if (!y || !m || !dd) return '';
+  const diff = Math.round((Date.now() - new Date(y, m - 1, dd).getTime()) / 86400000);
+  if (diff <= 0) return 'hari ini';
+  if (diff === 1) return 'kemarin';
+  return `${diff} hari lalu`;
+}
+// Status bayar order → badge (konvexa: Belum bayar / Sebagian / Lunas).
+function payStatus(o: Order): { label: string; bg: string; text: string } {
+  const paid = (o.dpDesainAmount || 0) + (o.dpProduksiAmount || 0);
+  const nominal = o.sallaryProduct || 0;
+  if ((o.pelunasanStatus || '').toUpperCase() === 'APPROVED' || (nominal > 0 && paid >= nominal)) return { label: 'Lunas', bg: '#DCFCE7', text: '#15803D' };
+  if (paid > 0) return { label: 'Sebagian', bg: '#FEF3C7', text: '#B45309' };
+  return { label: 'Belum bayar', bg: '#FEE2E2', text: '#B91C1C' };
+}
+
 // Analisa order periode (dari /api/analisa/grafik — qty & nominal sudah
 // mengecualikan aksesoris, distribusi per kabupaten).
 type AnalisaPaket = { paket: string; total_qty: number; order_count: number; nominal: number };
@@ -121,6 +152,10 @@ export default function DashboardPage() {
   const overdueCount = periodOrders.filter(o => o.riskLevel === 'OVERDUE').length;
   const totalRevenue = periodOrders.reduce((s, o) => s + (o.sallaryProduct || 0), 0);
   const completionRate = totalOrders > 0 ? Math.round((doneCount / totalOrders) * 100) : 0;
+  // Order terbaru (periode) untuk section Invoice Terbaru + Aktivitas Terbaru.
+  const recentOrders = [...periodOrders]
+    .sort((a, b) => String(b.rawTanggalOrder || '').localeCompare(String(a.rawTanggalOrder || '')))
+    .slice(0, 7);
   const periodLabel = (from && to) ? formatPeriod(from, to) : 'Semua Periode';
   const selYear = from ? Number(from.slice(0, 4)) : new Date().getFullYear();
   const selMonth = from ? Number(from.slice(5, 7)) - 1 : new Date().getMonth();
@@ -369,6 +404,94 @@ export default function DashboardPage() {
           moreCount={Math.max(0, analisa.kabupaten.length - 10)}
         />
       </div>
+
+      {/* Aktivitas Terbaru + Invoice Terbaru — gaya konvexa (theme-aware). */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <ActivityCard orders={recentOrders} />
+        <RecentInvoiceCard orders={recentOrders} />
+      </div>
+    </div>
+  );
+}
+
+// Aktivitas Terbaru — feed order/invoice terbaru dengan waktu relatif.
+function ActivityCard({ orders }: { orders: Order[] }) {
+  return (
+    <div className="rounded-2xl bg-[#111827] border border-white/[0.06] overflow-hidden">
+      <div className="px-6 py-4 border-b border-white/[0.06] flex items-center gap-3">
+        <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/25 grid place-items-center text-amber-300">
+          <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-white leading-tight">Aktivitas Terbaru</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Order & invoice terakhir masuk</p>
+        </div>
+      </div>
+      {orders.length === 0 ? (
+        <div className="px-6 py-10 text-center text-sm text-slate-500">Belum ada aktivitas di periode ini.</div>
+      ) : (
+        <ul className="divide-y divide-white/[0.04]">
+          {orders.map(o => {
+            const ps = payStatus(o);
+            return (
+              <li key={o.rowIndex} className="px-6 py-3 flex items-center gap-3">
+                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: ps.text }} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm text-white truncate">
+                    Order · <span className="font-semibold">{o.customer || 'Customer'}</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">{o.paket1 || '—'}{o.qty ? ` ×${o.qty}` : ''} · {fmtRp(o.sallaryProduct || 0)}</p>
+                </div>
+                <span className="text-[11px] text-slate-500 whitespace-nowrap shrink-0">{relTimeFromISO(o.rawTanggalOrder || '')}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// Invoice Terbaru — daftar order terbaru + status bayar (konvexa #20).
+function RecentInvoiceCard({ orders }: { orders: Order[] }) {
+  return (
+    <div className="rounded-2xl bg-[#111827] border border-white/[0.06] overflow-hidden">
+      <div className="px-6 py-4 border-b border-white/[0.06] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/25 grid place-items-center text-orange-300">
+            <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" /></svg>
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-white leading-tight">Invoice Terbaru</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Order terakhir + status bayar</p>
+          </div>
+        </div>
+        <Link href="/orders" className="text-xs font-medium text-orange-300 hover:text-orange-200 bg-orange-500/10 hover:bg-orange-500/15 border border-orange-500/20 px-3 py-1.5 rounded-lg transition-colors shrink-0">Lihat semua</Link>
+      </div>
+      {orders.length === 0 ? (
+        <div className="px-6 py-10 text-center text-sm text-slate-500">Belum ada invoice di periode ini.</div>
+      ) : (
+        <ul className="divide-y divide-white/[0.04]">
+          {orders.map(o => {
+            const ps = payStatus(o);
+            return (
+              <li key={o.rowIndex} className="px-6 py-3 flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full grid place-items-center text-white text-xs font-bold shrink-0" style={{ background: avatarColor(o.customer || '?') }}>
+                  {initials(o.customer || '?')}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white truncate">{o.customer || 'Customer'}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{o.paket1 || '—'}{o.qty ? ` ×${o.qty}` : ''}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-sm font-bold text-white tabular-nums whitespace-nowrap">{fmtRp(o.sallaryProduct || 0)}</p>
+                  <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ background: ps.bg, color: ps.text }}>{ps.label}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
