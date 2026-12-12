@@ -38,6 +38,7 @@ export default function MerchProofingPage() {
   const [pageSize, setPageSize] = useState(10);
   const [editing, setEditing] = useState<(MerchProofingRow & { id: number }) | null>(null);
   const [adding, setAdding] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const today = todayIsoWIB();
 
   const fetchAll = useCallback(async () => {
@@ -69,6 +70,18 @@ export default function MerchProofingPage() {
     return rows.filter(r => r.no_order.toLowerCase().includes(q) || lookup(r.no_order).customer.toLowerCase().includes(q));
   }, [rows, search, lookup]);
   const paged = paginate(filtered, page, pageSize);
+
+  async function handleSync() {
+    setSyncing(true);
+    try {
+      const res = await fetch('/api/merchandiser/sync-proofing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await res.json();
+      if (!res.ok || !j.success) throw new Error(j.error || 'Gagal tarik data');
+      await fetchAll();
+      toast.success('Tarik dari Design Selesai', j.created > 0 ? `${j.created} order baru masuk Proofing.` : 'Tidak ada order baru yang lanjut proofing.');
+    } catch (e) { toast.error('Gagal', String(e)); }
+    setSyncing(false);
+  }
 
   async function handleDelete(r: MerchProofingRow & { id: number }) {
     const yes = await toast.confirm({ title: 'Hapus Baris?', message: `${r.no_order || '(tanpa no order)'} akan dihapus.`, type: 'danger', confirmText: 'Ya, Hapus' });
@@ -115,9 +128,13 @@ export default function MerchProofingPage() {
         <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Merchandiser · Proofing</h1>
-            <p className="text-[13px] text-slate-300 mt-0.5">Ketik No. Order; customer &amp; tgl DP Produksi otomatis dari sheet Design.</p>
+            <p className="text-[13px] text-slate-300 mt-0.5">Tarik order yang sudah <span className="text-emerald-300 font-medium">Lanjut ke Proofing</span> dari sheet Design. Customer &amp; tgl DP Produksi otomatis.</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
+            <button onClick={handleSync} disabled={syncing} className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 px-4 py-2.5 rounded-xl transition-colors shadow-lg shadow-sky-500/20">
+              <svg className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992V4.356M19.5 19.644A9 9 0 013.86 14.773m0 0h4.992m-4.992 0v4.992m14.78-9.765A9 9 0 004.5 4.356" /></svg>
+              {syncing ? 'Menarik...' : 'Tarik dari Design'}
+            </button>
             <button onClick={handleExport} className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-green-700 hover:bg-green-600 px-3 py-2.5 rounded-xl transition-colors">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
               Excel
@@ -156,7 +173,7 @@ export default function MerchProofingPage() {
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">Belum ada data. Klik Tambah Baris.</td></tr>
+                <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">Belum ada data. Klik <strong className="text-sky-300">Tarik dari Design</strong> (order yang sudah lanjut proofing) atau Tambah Baris.</td></tr>
               ) : paged.slice.map((r, i) => {
                 const lk = lookup(r.no_order);
                 const menunggu = proofingMenunggu(r, today);

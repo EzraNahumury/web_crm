@@ -27,6 +27,7 @@ export function tierRate(tier: string): number {
     case 'CELANA PRINT': return 1;
     case 'CELANA NON PRINT': return 1;
     case 'BENDERA': return 1;
+    case 'KAOS KAKI': return 1; // placeholder — konfirmasi rate poin ke CS/Eric
     default: return 0;
   }
 }
@@ -36,7 +37,7 @@ export function tierRate(tier: string): number {
 export const LJ_BASE_RATE = 5000; // = BASE_RATE_POIN di menu Sewing
 // JAKET & BENDERA tidak punya celana; CELANA PRINT / NON PRINT tier-nya
 // memang celana jadi tidak ditambah komponen celana lagi (hindari dobel).
-export const CELANA_EXCLUDE = new Set(['JAKET', 'BENDERA', 'CELANA PRINT', 'CELANA NON PRINT']);
+export const CELANA_EXCLUDE = new Set(['JAKET', 'BENDERA', 'CELANA PRINT', 'CELANA NON PRINT', 'KAOS KAKI']);
 
 // celanaMap: nama/kolom_prefix paket (UPPERCASE) → poin celana (rate/5000).
 // Ini RATE celana mentah per tier; apakah celana IKUT dihitung ditentukan oleh
@@ -90,7 +91,7 @@ export function detectPaket(names: string[]): { tier: string; variant: string; d
   return { tier: '', variant: '', display: '' };
 }
 
-export const TIER_OPTIONS = ['STANDAR', 'KLASIK', 'PRO', 'WARRIOR', 'JAKET', 'CELANA PRINT', 'CELANA NON PRINT', 'BENDERA'];
+export const TIER_OPTIONS = ['STANDAR', 'KLASIK', 'PRO', 'WARRIOR', 'JAKET', 'CELANA PRINT', 'CELANA NON PRINT', 'BENDERA', 'KAOS KAKI'];
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
