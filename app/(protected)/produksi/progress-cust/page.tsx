@@ -20,18 +20,53 @@ const daysBetween = (fromISO: string, toISO: string) => {
   return Math.round((p(toISO) - p(fromISO)) / 86400000);
 };
 
-// Milestone visual (konvexa stage-icon row). Tiap milestone diwakili 1 stage
-// representatif; "done" kalau wo_progress stage itu SELESAI.
-type Milestone = { key: string; label: string; rep: string; group: string[]; icon: React.ReactNode };
-const ICON = (d: string) => (<svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.7}><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>);
+// Milestone visual (konvexa stage-icon row). SATU milestone = SATU stage
+// produksi nyata (urut sesuai PROD_STAGES_ORDER di lib/advance-stage.ts).
+// "Revisi" tidak ditampilkan (loop kondisional, bukan tahap maju).
+// done = wo_progress stage itu SELESAI; current = current_stage_id WO = stage itu.
+type Milestone = { key: string; label: string; stage: string; icon: React.ReactNode };
+const ICON = (d: string) => (<svg className="w-[16px] h-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.7}><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>);
+
+// Icon per fase (dipakai ulang antar stage sejenis — mis. semua QC = kaca pembesar).
+const I_CLOCK = 'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z';
+const I_DOC = 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z';
+const I_CHECK = 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z';
+const I_PENCIL = 'M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10';
+const I_PATTERN = 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z';
+const I_CLIP = 'M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z';
+const I_LAYOUT = 'M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15';
+const I_PRINT = 'M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5z';
+const I_PRESS = 'M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25';
+const I_SCISSORS = 'M7.848 8.25l1.536.887M7.848 8.25a3 3 0 11-5.196-3 3 3 0 015.196 3zm1.536.887a2.165 2.165 0 011.083 1.839c.005.351.054.695.14 1.024M9.384 9.137l10.962 6.329M12.964 11.4l2.925-5.063m-7.19 15.27a2.998 2.998 0 11-5.196-3 2.998 2.998 0 015.196 3z';
+const I_MAGNIFY = 'M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z';
+const I_SEW = 'M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z';
+const I_STEAM = 'M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z';
+const I_SPARKLES = 'M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z';
+const I_BOX = 'M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z';
+const I_CUBE = 'M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9';
+const I_TRUCK = 'M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-6.75';
+
 const MILESTONES: Milestone[] = [
-  { key: 'layout', label: 'Layout', rep: 'Approval Layout', group: ['Printing Layout', 'Approval Layout'], icon: ICON('M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15') },
-  { key: 'print', label: 'Printing', rep: 'Printing Process', group: ['Printing Process'], icon: ICON('M6.72 13.829c-.24.03-.48.062-.72.096m.72-.096a42.415 42.415 0 0110.56 0m-10.56 0L6.34 18m10.94-4.171c.24.03.48.062.72.096m-.72-.096L17.66 18m0 0l.229 2.523a1.125 1.125 0 01-1.12 1.227H7.231c-.662 0-1.18-.568-1.12-1.227L6.34 18m11.318 0h1.091A2.25 2.25 0 0021 15.75V9.456c0-1.081-.768-2.015-1.837-2.175a48.055 48.055 0 00-1.913-.247M6.34 18H5.25A2.25 2.25 0 013 15.75V9.456c0-1.081.768-2.015 1.837-2.175a48.041 48.041 0 011.913-.247m10.5 0a48.536 48.536 0 00-10.5 0m10.5 0V3.375c0-.621-.504-1.125-1.125-1.125h-8.25c-.621 0-1.125.504-1.125 1.125v3.659M18 10.5h.008v.008H18V10.5z') },
-  { key: 'press', label: 'Press', rep: 'Sublim Press', group: ['Sublim Press'], icon: ICON('M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25') },
-  { key: 'cutting', label: 'Cutting', rep: 'Fabric Cutting', group: ['Fabric Cutting', 'QC Panel Process'], icon: ICON('M7.848 8.25l1.536.887M7.848 8.25a3 3 0 11-5.196-3 3 3 0 015.196 3zm1.536.887a2.165 2.165 0 011.083 1.839c.005.351.054.695.14 1.024M9.384 9.137l10.962 6.329M12.964 11.4l2.925-5.063m-7.19 15.27a2.998 2.998 0 11-5.196-3 2.998 2.998 0 015.196 3z') },
-  { key: 'jahit', label: 'Jahit', rep: 'Sewing', group: ['Sewing', 'QC Jersey', 'Steam Jersey'], icon: ICON('M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z') },
-  { key: 'finishing', label: 'Finishing', rep: 'Barang Jadi - Siap Kirim', group: ['Finishing', 'QC Final', 'Packing', 'Barang Jadi - Siap Kirim'], icon: ICON('M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9') },
-  { key: 'kirim', label: 'Kirim', rep: 'Shipment', group: ['Shipment'], icon: ICON('M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-6.75') },
+  { key: 'waiting', label: 'Waiting List', stage: 'Waiting List', icon: ICON(I_CLOCK) },
+  { key: 'proofing', label: 'Proofing', stage: 'Proofing', icon: ICON(I_DOC) },
+  { key: 'appr-proof', label: 'Approval Proofing', stage: 'Approval Proofing', icon: ICON(I_CHECK) },
+  { key: 'appr-design', label: 'Approval Design', stage: 'Approval Design', icon: ICON(I_PENCIL) },
+  { key: 'appr-pattern', label: 'Approval Pattern', stage: 'Approval Pattern', icon: ICON(I_PATTERN) },
+  { key: 'appr-wo', label: 'Approval WO', stage: 'Approval WO', icon: ICON(I_CLIP) },
+  { key: 'print-layout', label: 'Printing Layout', stage: 'Printing Layout', icon: ICON(I_LAYOUT) },
+  { key: 'appr-layout', label: 'Approval Layout', stage: 'Approval Layout', icon: ICON(I_CHECK) },
+  { key: 'print', label: 'Printing Process', stage: 'Printing Process', icon: ICON(I_PRINT) },
+  { key: 'press', label: 'Sublim Press', stage: 'Sublim Press', icon: ICON(I_PRESS) },
+  { key: 'cutting', label: 'Fabric Cutting', stage: 'Fabric Cutting', icon: ICON(I_SCISSORS) },
+  { key: 'qc-panel', label: 'QC Panel Process', stage: 'QC Panel Process', icon: ICON(I_MAGNIFY) },
+  { key: 'sewing', label: 'Sewing (Jahit)', stage: 'Sewing', icon: ICON(I_SEW) },
+  { key: 'qc-jersey', label: 'QC Jersey', stage: 'QC Jersey', icon: ICON(I_MAGNIFY) },
+  { key: 'steam', label: 'Steam Jersey', stage: 'Steam Jersey', icon: ICON(I_STEAM) },
+  { key: 'finishing', label: 'Finishing', stage: 'Finishing', icon: ICON(I_SPARKLES) },
+  { key: 'qc-final', label: 'QC Final', stage: 'QC Final', icon: ICON(I_MAGNIFY) },
+  { key: 'packing', label: 'Packing', stage: 'Packing', icon: ICON(I_BOX) },
+  { key: 'barang-jadi', label: 'Barang Jadi - Siap Kirim', stage: 'Barang Jadi - Siap Kirim', icon: ICON(I_CUBE) },
+  { key: 'kirim', label: 'Shipment', stage: 'Shipment', icon: ICON(I_TRUCK) },
 ];
 
 const PAGE_SIZES = [10, 25, 50];
@@ -106,12 +141,11 @@ export default function ProgressCustPage() {
       const prog = progByWo.get(wid) || new Map<number, string>();
       const ord = ordersById.get(Number(w.order_id));
       const curName = stageById.get(Number(w.current_stage_id)) || '';
-      const curMilestone = MILESTONES.find(ms => ms.group.includes(curName))?.key || '';
       const shipmentDone = shipmentId != null && prog.get(shipmentId) === 'SELESAI';
       const steps = MILESTONES.map(ms => {
-        const repId = stageIdByName.get(ms.rep);
-        const done = repId != null && prog.get(repId) === 'SELESAI';
-        const current = !done && (ms.key === curMilestone);
+        const sid = stageIdByName.get(ms.stage);
+        const done = sid != null && prog.get(sid) === 'SELESAI';
+        const current = !done && ms.stage === curName;
         return { ...ms, done, current };
       });
       const deadline = String(w.deadline || '').slice(0, 10);
@@ -236,18 +270,24 @@ export default function ProgressCustPage() {
                           {r.phone && <span className="text-slate-400"> · {r.phone}</span>}
                         </div>
                         <div className="text-[11px] text-slate-400">{r.no_wo}{r.sales && <> · Sales: {r.sales}</>}{r.jumlah ? <> · {r.jumlah} pcs</> : null}</div>
-                        {/* Stage icon row */}
-                        <div className="flex items-center gap-0 mt-2">
-                          {r.steps.map((st, i) => (
-                            <div key={st.key} className="flex items-center">
-                              <div
-                                title={`${st.label}: ${st.done ? 'Selesai' : st.current ? 'Sedang dikerjakan' : 'Belum'}`}
-                                className={`w-8 h-8 rounded-lg grid place-items-center transition-colors ${
-                                  st.done ? 'bg-orange-500 text-white' : st.current ? 'bg-orange-100 text-orange-600 ring-2 ring-orange-400' : 'bg-slate-100 text-slate-300'
-                                }`}>
-                                {st.icon}
-                              </div>
-                              {i < r.steps.length - 1 && <div className={`w-3 h-[2px] ${st.done ? 'bg-orange-400' : 'bg-slate-200'}`} />}
+                        {/* Stage icon row — 1 icon per tahap produksi (20 tahap) */}
+                        <div className="flex items-center gap-1.5 mt-2 mb-1">
+                          <span className="text-[10px] font-semibold text-slate-400">
+                            {r.steps.filter(s => s.done).length}/{r.steps.length} tahap
+                          </span>
+                          <div className="flex-1 h-1 rounded-full bg-slate-100 overflow-hidden min-w-[60px] max-w-[180px]">
+                            <div className="h-full bg-orange-400 rounded-full transition-all" style={{ width: `${(r.steps.filter(s => s.done).length / r.steps.length) * 100}%` }} />
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1 max-w-[560px]">
+                          {r.steps.map(st => (
+                            <div
+                              key={st.key}
+                              title={`${st.label}: ${st.done ? 'Selesai' : st.current ? 'Sedang dikerjakan' : 'Belum'}`}
+                              className={`w-7 h-7 rounded-md grid place-items-center transition-colors ${
+                                st.done ? 'bg-orange-500 text-white' : st.current ? 'bg-orange-100 text-orange-600 ring-2 ring-orange-400' : 'bg-slate-100 text-slate-300'
+                              }`}>
+                              {st.icon}
                             </div>
                           ))}
                         </div>

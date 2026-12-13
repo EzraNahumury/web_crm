@@ -28,6 +28,19 @@ const n = (v: number | string | null | undefined) =>
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
 
+// mysql2 mengembalikan kolom DATE/DATETIME sebagai objek Date (bukan string),
+// jadi .slice() gagal ("slice is not a function"). Handle Date + string + null.
+const toISODate = (v: unknown): string => {
+  if (v == null || v === '') return '';
+  if (v instanceof Date) {
+    const y = v.getFullYear();
+    const m = String(v.getMonth() + 1).padStart(2, '0');
+    const d = String(v.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return String(v).slice(0, 10);
+};
+
 type CustAgg = {
   key: string;
   customer_id: number | null;
@@ -80,7 +93,7 @@ export async function GET() {
       agg.total_nominal += n(o.nominal_order);
       agg.jumlah_transaksi += 1;
 
-      const d = (o.tanggal_order || '').slice(0, 10);
+      const d = toISODate(o.tanggal_order);
       // Order "terakhir" = tanggal paling baru; tie-break pakai id (query ASC
       // jadi order id lebih besar menang kalau tanggal sama/ kosong).
       const isNewer = d >= agg.last_order_date; // '' <= any date; id ASC ensures later id wins on tie
