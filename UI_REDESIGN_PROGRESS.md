@@ -43,11 +43,11 @@
 | 17 | Admin PPIC | Checklist Progress | `/admin-ppic/checklist-progress` | Pending | Pending | Pending | Pending |
 | 18 | Admin PPIC | Data Waste Proses | `/admin-ppic/data-waste-proses` | Pending | Pending | Pending | Pending |
 | 19 | Work Orders | — (+ `/[id]`) | `/work-orders` | Pending | Pending | Pending | Pending |
-| 20 | Gudang | Stok | `/stok` | Pending | Pending | Pending | Pending |
-| 21 | Gudang | Forecasting Bahan | `/gudang/forecasting-bahan` | Pending | Pending | Pending | Pending |
-| 22 | Gudang | Real Pengeluaran Bahan | `/gudang/real-pengeluaran-bahan` | Pending | Pending | Pending | Pending |
-| 23 | Gudang | Pembelian Bahan | `/gudang/pembelian-bahan` | Pending | Pending | Pending | Pending |
-| 24 | Gudang | Approval Gudang | `/approval-gudang` | Pending | Pending | Pending | Pending |
+| 20 | Gudang | Stok | `/stok` | Done | Sudah dark (0 light surface; cuma text-slate-600 muted) | — | Review |
+| 21 | Gudang | Forecasting Bahan | `/gudang/forecasting-bahan` | Done | Sudah dark (0 light surface) | — | Review |
+| 22 | Gudang | Real Pengeluaran Bahan | `/gudang/real-pengeluaran-bahan` | Done | Sudah dark (0 light surface) | — | Review |
+| 23 | Gudang | Pembelian Bahan | `/gudang/pembelian-bahan` | Done | Sudah dark (0 light surface) | — | Review |
+| 24 | Gudang | Approval Gudang | `/approval-gudang` | Done | Sudah dark (0 light surface) | — | Review |
 | 25 | Quality Assurance | — | `/quality-assurance` | Pending | Pending | Pending | Pending |
 | 26 | Produksi | Produksi | `/produksi` | Done | Done (board sudah dark; fix 1 light-leak: mat modal "Desain Mock Up & Pattern" `bg-slate-100`→surface-inset; kotak gambar artwork tetap putih by design) | Done EXIT=0 | **Completed** |
 | 27 | Produksi | Progress Produksi Cust | `/produksi/progress-cust` | Done | Done (Fase 3a token penuh) | Done EXIT=0 | **Completed** |
