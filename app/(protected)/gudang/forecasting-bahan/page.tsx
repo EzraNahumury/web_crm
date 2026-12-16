@@ -43,7 +43,10 @@ export default function ForecastingBahanPage() {
   const [woList, setWoList] = useState<Row[]>([]);   // kandidat picker (confirmed + cutoff)
   const [woAll, setWoAll] = useState<Row[]>([]);     // SEMUA WO (buat daftar record, tanpa cutoff)
   const [forecasts, setForecasts] = useState<Row[]>([]);
+  const [forecastBahan, setForecastBahan] = useState<Row[]>([]); // detail semua wo_forecast_bahan (buat rekap)
+  const [satuanMap, setSatuanMap] = useState<Record<string, string>>({}); // bahan(upper) -> satuan (dari stok)
   const [pengeluaran, setPengeluaran] = useState<Row[]>([]);
+  const [rekapOpen, setRekapOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [tglFrom, setTglFrom] = useState(''); // filter TGL ORDER (YYYY-MM-DD)
@@ -57,13 +60,15 @@ export default function ForecastingBahanPage() {
   async function fetchData() {
     setLoading(true);
     try {
-      const [wos, orders, items, barangCs, fc, peng] = await Promise.all([
+      const [wos, orders, items, barangCs, fc, fb, peng, stok] = await Promise.all([
         dbGet('work_orders'),
         dbGet('orders'),
         dbGet('order_items'),
         dbGet('barang_cs').catch(() => []),
         dbGet('wo_forecast').catch(() => []),
+        dbGet('wo_forecast_bahan').catch(() => []),
         dbGet('wo_pengeluaran').catch(() => []),
+        dbGet('stok').catch(() => []),
       ]);
       const aksesorisSet = buildAksesorisSet(barangCs as Row[]);
       const orderMap: Record<string, Row> = {};
@@ -101,8 +106,15 @@ export default function ForecastingBahanPage() {
       visible.sort((a, b) => String(b.tanggal_order || '').localeCompare(String(a.tanggal_order || '')));
       setWoList(visible);
       setForecasts(fc as Row[]);
+      setForecastBahan(fb as Row[]);
+      const sm: Record<string, string> = {};
+      for (const s of stok as Row[]) {
+        const nm = String(s.barang_nama || '').toUpperCase().trim();
+        if (nm && !sm[nm]) sm[nm] = String(s.satuan || '');
+      }
+      setSatuanMap(sm);
       setPengeluaran(peng as Row[]);
-    } catch { setWoList([]); setWoAll([]); setForecasts([]); setPengeluaran([]); }
+    } catch { setWoList([]); setWoAll([]); setForecasts([]); setForecastBahan([]); setSatuanMap({}); setPengeluaran([]); }
     setLoading(false);
   }
 
@@ -222,6 +234,11 @@ export default function ForecastingBahanPage() {
                 placeholder="Cari WO, customer, paket..."
                 className="w-full bg-white/[0.03] border border-white/10 text-white text-sm rounded-lg pl-9 pr-3 py-2.5 focus:outline-none focus:border-blue-500/40" />
             </div>
+            <button onClick={() => setRekapOpen(true)}
+              className="text-sm font-semibold text-emerald-200 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 px-4 py-2.5 rounded-lg transition-colors flex items-center gap-2">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h12M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5M9 11.25v1.5M12 9v3.75m3-6v6" /></svg>
+              Rekap Bahan
+            </button>
             <button onClick={() => setPickerOpen(true)}
               className="text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 px-4 py-2.5 rounded-lg transition-colors shadow-lg shadow-blue-500/20 flex items-center gap-2">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
@@ -371,6 +388,16 @@ export default function ForecastingBahanPage() {
         )}
       </div>
 
+      {rekapOpen && (
+        <RekapModal
+          wos={filtered}
+          forecastBahan={forecastBahan}
+          satuanMap={satuanMap}
+          tglFrom={tglFrom}
+          tglTo={tglTo}
+          onClose={() => setRekapOpen(false)}
+        />
+      )}
       {pickerOpen && (
         <PickerModal
           candidates={pickerCandidates}
@@ -393,6 +420,240 @@ export default function ForecastingBahanPage() {
           onCancel={() => setDeleteConfirm(null)}
         />
       )}
+    </div>
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────
+   RekapModal — rekap OTOMATIS total kebutuhan bahan yang di-forecast,
+   di-agregasi dari wo_forecast_bahan lintas SEMUA WO yang sedang
+   terfilter (hormati filter Tgl Dibuat + search di halaman utama).
+   Group by BAHAN + WARNA, SUM kuantitas, hitung jumlah WO. Satuan dari
+   master stok. Tab "Total" (gabungan) & "Per Tanggal Input" (per batch
+   harian). Read-only — tidak mengubah data apa pun.
+   Permintaan Vina (gudang): "rekap otomatis per batch/per hari input
+   untuk total keseluruhan bahan yang di-forecast".
+   ──────────────────────────────────────────────────────────────── */
+type RekapAgg = { label: string; bahan: string; warna: string; total: number; satuan: string; woCount: number };
+
+function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: {
+  wos: Row[];
+  forecastBahan: Row[];
+  satuanMap: Record<string, string>;
+  tglFrom: string;
+  tglTo: string;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<'total' | 'harian'>('total');
+  const [downloading, setDownloading] = useState(false);
+
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [onClose]);
+
+  const woIds = useMemo(() => new Set(wos.map(w => Number(w.id))), [wos]);
+  const forecastAtByWo = useMemo(() => {
+    const m = new Map<number, string>();
+    for (const w of wos) m.set(Number(w.id), wibDate(w._forecastAt));
+    return m;
+  }, [wos]);
+
+  // Baris detail yang relevan: WO terfilter, punya bahan, kuantitas > 0.
+  const detailRows = useMemo(
+    () => forecastBahan.filter(b =>
+      woIds.has(Number(b.work_order_id))
+      && String(b.bahan || '').trim() !== ''
+      && Number(b.kuantitas) > 0),
+    [forecastBahan, woIds],
+  );
+
+  const aggregate = useMemo(() => (rows: Row[]): RekapAgg[] => {
+    const m = new Map<string, { label: string; bahan: string; warna: string; total: number; satuan: string; woSet: Set<number> }>();
+    for (const r of rows) {
+      const bahan = String(r.bahan || '').trim();
+      const warna = String(r.warna || '').trim();
+      const key = `${bahan.toUpperCase()}|${warna.toUpperCase()}`;
+      let a = m.get(key);
+      if (!a) {
+        a = { label: warna ? `${bahan} ${warna}` : bahan, bahan, warna, total: 0, satuan: satuanMap[bahan.toUpperCase()] || '', woSet: new Set() };
+        m.set(key, a);
+      }
+      a.total += Number(r.kuantitas) || 0;
+      a.woSet.add(Number(r.work_order_id));
+    }
+    return Array.from(m.values())
+      .map(a => ({ label: a.label, bahan: a.bahan, warna: a.warna, total: a.total, satuan: a.satuan, woCount: a.woSet.size }))
+      .sort((x, y) => y.total - x.total || x.label.localeCompare(y.label));
+  }, [satuanMap]);
+
+  const totalAgg = useMemo(() => aggregate(detailRows), [aggregate, detailRows]);
+
+  const harian = useMemo(() => {
+    const byDate = new Map<string, Row[]>();
+    for (const r of detailRows) {
+      const d = forecastAtByWo.get(Number(r.work_order_id)) || '—';
+      if (!byDate.has(d)) byDate.set(d, []);
+      byDate.get(d)!.push(r);
+    }
+    return Array.from(byDate.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([date, rows]) => ({
+        date,
+        aggs: aggregate(rows),
+        woCount: new Set(rows.map(r => Number(r.work_order_id))).size,
+      }));
+  }, [aggregate, detailRows, forecastAtByWo]);
+
+  const rangeLabel = (tglFrom || tglTo)
+    ? `${tglFrom ? fmtDate(tglFrom) : '…'} s/d ${tglTo ? fmtDate(tglTo) : '…'}`
+    : 'Semua tanggal';
+
+  const qtyStr = (n: number) => Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
+
+  async function handleExport() {
+    if (totalAgg.length === 0) return;
+    setDownloading(true);
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const XLSX = (await import('xlsx-js-style')).default as any;
+      const headerStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '2563EB' } }, alignment: { horizontal: 'center', vertical: 'center' } };
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Total
+      const tot: (string | number)[][] = [['Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO']];
+      for (const a of totalAgg) tot.push([a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount]);
+      const ws1 = XLSX.utils.aoa_to_sheet(tot);
+      for (let c = 0; c < tot[0].length; c++) { const ad = XLSX.utils.encode_cell({ r: 0, c }); if (ws1[ad]) ws1[ad].s = headerStyle; }
+      ws1['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }];
+      XLSX.utils.book_append_sheet(wb, ws1, 'Rekap Total');
+
+      // Sheet 2: Per Tanggal Input
+      const per: (string | number)[][] = [['Tanggal Input', 'Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO']];
+      for (const d of harian) for (const a of d.aggs) per.push([d.date, a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount]);
+      const ws2 = XLSX.utils.aoa_to_sheet(per);
+      for (let c = 0; c < per[0].length; c++) { const ad = XLSX.utils.encode_cell({ r: 0, c }); if (ws2[ad]) ws2[ad].s = headerStyle; }
+      ws2['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }];
+      XLSX.utils.book_append_sheet(wb, ws2, 'Per Tanggal Input');
+
+      XLSX.writeFile(wb, `rekap-forecast-bahan-${todayISO()}.xlsx`);
+    } catch (e) {
+      console.error('Export rekap failed:', e);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+        {/* Header */}
+        <div className="flex items-start justify-between px-6 py-4 border-b border-white/10">
+          <div className="min-w-0">
+            <h3 className="text-lg font-bold text-white">Rekap Kebutuhan Bahan (Forecast)</h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Total bahan dari <span className="text-white font-semibold">{woIds.size}</span> WO · <span className="text-emerald-300">{rangeLabel}</span>
+            </p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-white/[0.05] transition-colors shrink-0" title="Tutup (Esc)">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+
+        {/* Tabs + export */}
+        <div className="flex items-center justify-between gap-2 px-6 py-3 border-b border-white/10 bg-white/[0.015]">
+          <div className="flex items-center gap-1 bg-white/[0.03] rounded-lg p-1 border border-white/10">
+            <button onClick={() => setTab('total')}
+              className={`text-xs font-semibold px-3 py-1.5 rounded-md transition-colors ${tab === 'total' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'}`}>
+              Total
+            </button>
+            <button onClick={() => setTab('harian')}
+              className={`text-xs font-semibold px-3 py-1.5 rounded-md transition-colors ${tab === 'harian' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'}`}>
+              Per Tanggal Input
+            </button>
+          </div>
+          <button onClick={handleExport} disabled={downloading || totalAgg.length === 0}
+            className="text-xs font-semibold text-emerald-200 bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 disabled:opacity-40 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
+            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+            {downloading ? 'Menyiapkan…' : 'Excel'}
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 p-4 sm:p-6">
+          {detailRows.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-white/10 py-14 text-center">
+              <p className="text-sm text-slate-300 font-medium">Belum ada bahan yang di-forecast</p>
+              <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                Isi kuantitas bahan lewat tombol 👁 di tiap WO dulu. Kalau sedang pakai filter tanggal, coba perlebar rentangnya.
+              </p>
+            </div>
+          ) : tab === 'total' ? (
+            <RekapTable aggs={totalAgg} qtyStr={qtyStr} />
+          ) : (
+            <div className="space-y-5">
+              {harian.map(d => (
+                <div key={d.date}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-[11px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
+                      {d.date === '—' ? 'Tanpa tanggal' : fmtDate(d.date)}
+                    </span>
+                    <span className="text-[11px] text-slate-500">{d.woCount} WO · {d.aggs.length} bahan</span>
+                  </div>
+                  <RekapTable aggs={d.aggs} qtyStr={qtyStr} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="px-6 py-3 border-t border-white/10 bg-white/[0.015]">
+          <p className="text-[11px] text-slate-500">
+            Rekap otomatis dari data forecast tersimpan. Satuan diambil dari master stok (kosong = bahan belum terdaftar di stok).
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RekapTable({ aggs, qtyStr }: { aggs: RekapAgg[]; qtyStr: (n: number) => string }) {
+  const grand = aggs.reduce((s, a) => s + a.total, 0);
+  return (
+    <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-hidden">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b border-white/[0.06] bg-white/[0.015] text-[10px] text-slate-500 font-semibold uppercase tracking-widest">
+            <th className="text-left px-4 py-2.5 w-10">#</th>
+            <th className="text-left px-4 py-2.5">Bahan</th>
+            <th className="text-left px-4 py-2.5">Warna</th>
+            <th className="text-right px-4 py-2.5">Total</th>
+            <th className="text-right px-4 py-2.5">WO</th>
+          </tr>
+        </thead>
+        <tbody>
+          {aggs.map((a, i) => (
+            <tr key={`${a.bahan}|${a.warna}`} className="border-b border-white/[0.03] hover:bg-white/[0.02]">
+              <td className="px-4 py-2.5 text-slate-600 tabular-nums">{i + 1}</td>
+              <td className="px-4 py-2.5 text-white font-medium">{a.bahan}</td>
+              <td className="px-4 py-2.5 text-slate-400">{a.warna || '—'}</td>
+              <td className="px-4 py-2.5 text-right">
+                <span className="text-emerald-300 font-bold tabular-nums">{qtyStr(a.total)}</span>
+                {a.satuan && <span className="text-slate-500 text-[11px] ml-1">{a.satuan}</span>}
+              </td>
+              <td className="px-4 py-2.5 text-right text-slate-400 tabular-nums">{a.woCount}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="bg-white/[0.02] border-t border-white/[0.08]">
+            <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-semibold text-slate-400">Total jenis bahan: {aggs.length}</td>
+            <td className="px-4 py-2.5 text-right text-emerald-200 font-bold tabular-nums">{qtyStr(grand)}</td>
+            <td className="px-4 py-2.5" />
+          </tr>
+        </tfoot>
+      </table>
     </div>
   );
 }
