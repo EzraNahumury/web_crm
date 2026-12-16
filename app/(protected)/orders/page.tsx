@@ -1114,7 +1114,7 @@ function CapacityCalendar({ value, qtyByDate, thisOrderIso, thisOrderQty, onPick
 
   return (
     <div
-      className="absolute z-50 mt-2 left-0 w-[300px] bg-white border border-slate-200 rounded-xl shadow-xl shadow-slate-900/10 p-3"
+      className="absolute z-50 mt-2 left-0 w-[300px] bg-[var(--surface-1)] border border-[var(--border)] rounded-xl shadow-xl shadow-black/40 p-3"
       onClick={e => e.stopPropagation()}
     >
       {/* Header */}
@@ -1122,15 +1122,15 @@ function CapacityCalendar({ value, qtyByDate, thisOrderIso, thisOrderQty, onPick
         <button
           type="button"
           onClick={() => shiftMonth(-1)}
-          className="w-7 h-7 grid place-items-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+          className="w-7 h-7 grid place-items-center rounded-md text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
         </button>
-        <p className="text-sm font-semibold text-slate-900">{MONTH_NAMES_ID[viewMonth]} {viewYear}</p>
+        <p className="text-sm font-semibold text-[var(--text)]">{MONTH_NAMES_ID[viewMonth]} {viewYear}</p>
         <button
           type="button"
           onClick={() => shiftMonth(1)}
-          className="w-7 h-7 grid place-items-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+          className="w-7 h-7 grid place-items-center rounded-md text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hover)]"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
         </button>
@@ -1139,7 +1139,7 @@ function CapacityCalendar({ value, qtyByDate, thisOrderIso, thisOrderQty, onPick
       {/* Day labels */}
       <div className="grid grid-cols-7 gap-1 mb-1">
         {DAY_LABELS_SHORT.map(d => (
-          <div key={d} className="text-center text-[10px] text-slate-400 font-semibold">{d}</div>
+          <div key={d} className="text-center text-[10px] text-[var(--text-subtle)] font-semibold">{d}</div>
         ))}
       </div>
 
@@ -1168,21 +1168,21 @@ function CapacityCalendar({ value, qtyByDate, thisOrderIso, thisOrderQty, onPick
               onClick={() => onPick(c.iso)}
               title={tooltip}
               className={`aspect-square flex flex-col items-center justify-center rounded-md text-[10px] transition-colors ${
-                !c.inMonth ? 'text-slate-300' :
-                isSelected ? 'bg-blue-600 text-white ring-2 ring-blue-400/60' :
-                overCap ? 'bg-red-50 text-red-700 hover:bg-red-100 border border-red-300' :
-                wouldGoOver ? 'bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-300' :
-                isToday ? 'bg-blue-50 text-blue-700 hover:bg-blue-100' :
-                'text-slate-700 hover:bg-slate-100'
+                !c.inMonth ? 'text-[var(--text-subtle)] opacity-50' :
+                isSelected ? 'bg-[var(--accent)] text-white ring-2 ring-[var(--accent)]/50' :
+                overCap ? 'bg-[var(--danger-soft)] text-[var(--danger)] hover:brightness-110 border border-[var(--danger)]/30' :
+                wouldGoOver ? 'bg-[var(--warning-soft)] text-[var(--warning)] hover:brightness-110 border border-[var(--warning)]/30' :
+                isToday ? 'bg-[var(--accent-soft)] text-[var(--accent)] hover:brightness-110' :
+                'text-[var(--text)] hover:bg-[var(--hover)]'
               }`}
             >
               <span className={`text-xs leading-none ${isSelected ? 'font-bold' : 'font-semibold'}`}>{c.day}</span>
               {displayQty > 0 && (
                 <span className={`text-[9px] leading-none mt-0.5 tabular-nums ${
                   isSelected ? 'text-white/90' :
-                  overCap ? 'text-red-600 font-bold' :
-                  wouldGoOver ? 'text-amber-600 font-semibold' :
-                  'text-slate-500'
+                  overCap ? 'text-[var(--danger)] font-bold' :
+                  wouldGoOver ? 'text-[var(--warning)] font-semibold' :
+                  'text-[var(--text-subtle)]'
                 }`}>{displayQty}</span>
               )}
             </button>
@@ -1191,24 +1191,24 @@ function CapacityCalendar({ value, qtyByDate, thisOrderIso, thisOrderQty, onPick
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-200">
+      <div className="flex items-center justify-between mt-3 pt-3 border-t border-[var(--border)]">
         <button
           type="button"
           onClick={onClear}
-          className="text-[11px] text-slate-500 hover:text-slate-900 transition-colors"
+          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
         >
           Clear
         </button>
-        <div className="flex items-center gap-2 text-[9px] text-slate-500">
+        <div className="flex items-center gap-2 text-[9px] text-[var(--text-subtle)]">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-sm bg-red-100 border border-red-400" />
+            <span className="w-2 h-2 rounded-sm bg-[var(--danger-soft)] border border-[var(--danger)]" />
             &gt;{CAPACITY_PER_DAY}/hari
           </span>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="text-[11px] text-slate-500 hover:text-slate-900 transition-colors"
+          className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
         >
           Tutup
         </button>

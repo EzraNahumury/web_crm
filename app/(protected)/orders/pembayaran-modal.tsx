@@ -876,17 +876,17 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
     <>
       <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 overflow-y-auto">
-        <div className="w-full max-w-5xl bg-white border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 my-8 flex flex-col max-h-[92vh]">
+        <div className="w-full max-w-5xl bg-[var(--surface-1)] border border-[var(--border)] rounded-xl shadow-2xl shadow-black/50 my-8 flex flex-col max-h-[92vh]">
           {/* Top bar: picker + actions (screen only) */}
-          <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3 flex-wrap shrink-0">
+          <div className="px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-between gap-3 flex-wrap shrink-0">
             <div className="flex items-center gap-3 flex-1">
               {readOnly ? (
-                <div className="text-sm font-semibold text-slate-800">
-                  {noOrder || 'Order'} · <span className="text-slate-500 font-normal">Read only</span>
+                <div className="text-sm font-semibold text-[var(--text)]">
+                  {noOrder || 'Order'} · <span className="text-[var(--text-subtle)] font-normal">Read only</span>
                 </div>
               ) : (
                 <>
-                  <label className="text-xs font-medium text-slate-600 shrink-0">Order:</label>
+                  <label className="text-xs font-medium text-[var(--text-muted)] shrink-0">Order:</label>
                   <div className="flex-1 max-w-xs">
                     <OrderPickerSearch
                       value={pickedOrderId}
@@ -899,33 +899,33 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
             </div>
             <div className="flex items-center gap-2">
               {!readOnly && pickedOrderId && draftSavedAt && (
-                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600" title="Draft otomatis tersimpan — aman kalau listrik mati">
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-[var(--success)]" title="Draft otomatis tersimpan — aman kalau listrik mati">
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   Tersimpan otomatis {new Date(draftSavedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
                 </span>
               )}
               <button onClick={handleDownload} disabled={downloading || downloadingPdf || !nama}
-                className="text-xs font-medium text-slate-700 border border-slate-300 hover:bg-slate-100 px-3 py-1.5 rounded transition-colors disabled:opacity-40">
+                className="text-xs font-medium text-[var(--text-muted)] border border-[var(--border)] hover:bg-[var(--hover)] px-3 py-1.5 rounded transition-colors disabled:opacity-40">
                 {downloading ? 'Menyiapkan...' : 'Download PNG'}
               </button>
               <button onClick={handleDownloadPdf} disabled={downloading || downloadingPdf || !nama}
-                className="text-xs font-medium text-slate-700 border border-slate-300 hover:bg-slate-100 px-3 py-1.5 rounded transition-colors disabled:opacity-40">
+                className="text-xs font-medium text-[var(--text-muted)] border border-[var(--border)] hover:bg-[var(--hover)] px-3 py-1.5 rounded transition-colors disabled:opacity-40">
                 {downloadingPdf ? 'Menyiapkan...' : 'Download PDF'}
               </button>
               {!readOnly && (
                 <button onClick={handleSave} disabled={saving || !pickedOrderId}
-                  className="text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 px-4 py-1.5 rounded transition-colors disabled:opacity-40">
+                  className="text-xs font-medium text-white bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-4 py-1.5 rounded transition-colors disabled:opacity-40">
                   {saving ? 'Menyimpan...' : 'Simpan'}
                 </button>
               )}
-              <button onClick={onClose} className="text-slate-500 hover:text-slate-800 p-1">
+              <button onClick={onClose} className="text-[var(--text-subtle)] hover:text-[var(--text)] p-1">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
           </div>
 
           {/* Invoice — this is what gets exported */}
-          <div className="overflow-y-auto flex-1 bg-slate-100 p-4">
+          <div className="overflow-y-auto flex-1 bg-[var(--surface-2)] p-4">
             <div ref={invoiceRef} className="bg-white text-slate-900 mx-auto max-w-4xl p-8" style={{ fontFamily: '"Helvetica","Arial",sans-serif' }}>
               {/* Header with logo + title */}
               <div className="flex items-center justify-between mb-4">
@@ -1440,7 +1440,7 @@ function BarangCsCombobox({
       />
       {open && filtered.length > 0 && (
         <div
-          className="absolute left-0 right-0 top-full mt-1 z-40 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg text-slate-800"
+          className="absolute left-0 right-0 top-full mt-1 z-40 max-h-64 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--surface-1)] shadow-lg text-[var(--text)]"
           role="listbox"
         >
           {filtered.map(b => (
@@ -1453,10 +1453,10 @@ function BarangCsCombobox({
                 onPick(String(b.nama), Number(b.harga) || 0);
                 setOpen(false);
               }}
-              className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-blue-50 transition-colors border-b border-slate-100 last:border-b-0"
+              className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left hover:bg-[var(--hover)] transition-colors border-b border-[var(--border-soft)] last:border-b-0"
             >
-              <span className="text-sm font-medium text-slate-900 truncate">{b.nama}</span>
-              <span className="text-xs text-slate-500 tabular-nums shrink-0">Rp {fmt(Number(b.harga))}</span>
+              <span className="text-sm font-medium text-[var(--text)] truncate">{b.nama}</span>
+              <span className="text-xs text-[var(--text-subtle)] tabular-nums shrink-0">Rp {fmt(Number(b.harga))}</span>
             </button>
           ))}
         </div>
@@ -1521,23 +1521,23 @@ function OrderPickerSearch({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between gap-2 bg-white border border-slate-300 text-slate-900 text-sm rounded px-3 py-1.5 hover:border-slate-400 focus:outline-none focus:border-blue-500 transition-colors"
+        className="w-full flex items-center justify-between gap-2 bg-[var(--surface-inset)] border border-[var(--border)] text-[var(--text)] text-sm rounded px-3 py-1.5 hover:border-[var(--text-subtle)] focus:outline-none focus:border-[var(--accent)] transition-colors"
       >
-        <span className={`truncate text-left flex-1 ${selected ? 'text-slate-900' : 'text-slate-500'}`}>
+        <span className={`truncate text-left flex-1 ${selected ? 'text-[var(--text)]' : 'text-[var(--text-subtle)]'}`}>
           {selected
             ? `${selected.label}${selected.status === 'SELLING' ? ' (dari CS Selling)' : ''}`
             : '— Pilih order —'}
         </span>
-        <svg className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+        <svg className={`w-4 h-4 text-[var(--text-subtle)] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
         </svg>
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-md border border-slate-200 bg-white shadow-lg overflow-hidden">
+        <div className="absolute left-0 right-0 top-full mt-1 z-50 rounded-md border border-[var(--border)] bg-[var(--surface-1)] shadow-lg overflow-hidden">
           {/* Search input */}
-          <div className="relative border-b border-slate-100">
-            <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
+          <div className="relative border-b border-[var(--border-soft)]">
+            <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-subtle)] pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
@@ -1546,7 +1546,7 @@ function OrderPickerSearch({
               value={q}
               onChange={e => setQ(e.target.value)}
               placeholder="Cari No Order atau nama customer..."
-              className="w-full pl-9 pr-3 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:outline-none"
+              className="w-full pl-9 pr-3 py-2.5 text-sm bg-transparent text-[var(--text)] placeholder-[var(--text-subtle)] focus:outline-none"
             />
           </div>
 
@@ -1562,13 +1562,13 @@ function OrderPickerSearch({
                   setOpen(false);
                   setQ('');
                 }}
-                className="w-full text-left px-3 py-2 text-xs text-slate-500 hover:bg-slate-50 border-b border-slate-100 italic"
+                className="w-full text-left px-3 py-2 text-xs text-[var(--text-subtle)] hover:bg-[var(--hover)] border-b border-[var(--border-soft)] italic"
               >
                 — Kosongkan pilihan —
               </button>
             )}
             {filtered.length === 0 ? (
-              <div className="px-3 py-6 text-center text-xs text-slate-500">
+              <div className="px-3 py-6 text-center text-xs text-[var(--text-subtle)]">
                 Tidak ada order yang cocok dengan &quot;{q}&quot;.
               </div>
             ) : (
@@ -1584,13 +1584,13 @@ function OrderPickerSearch({
                       setOpen(false);
                       setQ('');
                     }}
-                    className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left transition-colors border-b border-slate-100 last:border-b-0 ${
-                      isSelected ? 'bg-blue-50 text-blue-900' : 'text-slate-800 hover:bg-slate-50'
+                    className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left transition-colors border-b border-[var(--border-soft)] last:border-b-0 ${
+                      isSelected ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--text)] hover:bg-[var(--hover)]'
                     }`}
                   >
                     <span className="text-sm font-medium truncate flex-1">{o.label}</span>
                     {o.status === 'SELLING' && (
-                      <span className="text-[10px] font-medium text-fuchsia-700 bg-fuchsia-100 border border-fuchsia-200 px-1.5 py-0.5 rounded shrink-0">
+                      <span className="text-[10px] font-medium text-[var(--info)] bg-[var(--info-soft)] border border-transparent px-1.5 py-0.5 rounded shrink-0">
                         CS Selling
                       </span>
                     )}

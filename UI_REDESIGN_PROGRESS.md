@@ -24,7 +24,7 @@
 ## Menu & submenu
 | # | Menu | Submenu | Route | Audit | Redesign | Test | Status |
 |---|---|---|---|---|---|---|---|
-| 1 | Dashboard | — | `/dashboard` | Pending | Pending | Pending | Pending |
+| 1 | Dashboard | — | `/dashboard` | Done | Done (token penuh) | Done EXIT=0 | **Completed** |
 | 2 | Merchandiser | Petunjuk | `/merchandiser/petunjuk` | Pending | Pending | Pending | Pending |
 | 3 | Merchandiser | Design | `/merchandiser/design` | Pending | Pending | Pending | Pending |
 | 4 | Merchandiser | Proofing | `/merchandiser/proofing` | Pending | Pending | Pending | Pending |
@@ -35,10 +35,10 @@
 | 9 | Merchandiser › CS Selling | Resubmit Finance | `/cs-selling/resubmit-finance` | Pending | Pending | Pending | Pending |
 | 10 | Merchandiser › Antrian Design | Antrian | `/antrian-design` | Pending | Pending | Pending | Pending |
 | 11 | Merchandiser › Antrian Design | History Reject | `/antrian-design/history-reject` | Pending | Pending | Pending | Pending |
-| 12 | Merchandiser › CS Order | Rincian Order | `/orders` | Pending | Pending | Pending | Pending |
-| 13 | Merchandiser › CS Order | Bukti Pembayaran | `/orders/bukti-pembayaran` | Pending | Pending | Pending | Pending |
-| 14 | Merchandiser › CS Order | Laporan | `/orders/laporan` | Pending | Pending | Pending | Pending |
-| 15 | Merchandiser › CS Order | Laporan Deadline | `/orders/laporan-deadline` | Pending | Pending | Pending | Pending |
+| 12 | Merchandiser › CS Order | Rincian Order | `/orders` | Done | Done (list sudah dark; fix calendar popover putih→token; pembayaran-modal chrome→token, invoice paper TETAP putih fixed utk export PNG/PDF) | Done EXIT=0 | **Completed** |
+| 13 | Merchandiser › CS Order | Bukti Pembayaran | `/orders/bukti-pembayaran` | Done | Sudah dark (tak ada light nyata) | — | Review |
+| 14 | Merchandiser › CS Order | Laporan | `/orders/laporan` | Done | Sudah dark (tak ada light nyata) | — | Review |
+| 15 | Merchandiser › CS Order | Laporan Deadline | `/orders/laporan-deadline` | Done | Done (tabel spreadsheet putih→dark token; header→token) | Done EXIT=0 | **Completed** |
 | 16 | Admin PPIC | Jadwal PPIC | `/admin-ppic/jadwal-ppic` | Pending | Pending | Pending | Pending |
 | 17 | Admin PPIC | Checklist Progress | `/admin-ppic/checklist-progress` | Pending | Pending | Pending | Pending |
 | 18 | Admin PPIC | Data Waste Proses | `/admin-ppic/data-waste-proses` | Pending | Pending | Pending | Pending |
@@ -50,7 +50,7 @@
 | 24 | Gudang | Approval Gudang | `/approval-gudang` | Pending | Pending | Pending | Pending |
 | 25 | Quality Assurance | — | `/quality-assurance` | Pending | Pending | Pending | Pending |
 | 26 | Produksi | Produksi | `/produksi` | Pending | Pending | Pending | Pending |
-| 27 | Produksi | Progress Produksi Cust | `/produksi/progress-cust` | Pending | Pending | Pending | Pending |
+| 27 | Produksi | Progress Produksi Cust | `/produksi/progress-cust` | Done | Done (Fase 3a token penuh) | Done EXIT=0 | **Completed** |
 | 28 | Produksi | History Produksi | `/produksi/history` | Pending | Pending | Pending | Pending |
 | 29 | Produksi | Tracking Reject | `/produksi/tracking-reject` | Pending | Pending | Pending | Pending |
 | 30 | Progress Produksi | Progress Design | `/progress/design` | Pending | Pending | Pending | Pending |

@@ -379,85 +379,85 @@ export default function LaporanDeadlineCsOrderPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-amber-500/[0.14] via-orange-500/[0.05] to-transparent p-5 sm:p-6">
-        <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
+      <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-gradient-to-br from-[var(--warning-soft)] to-transparent p-5 sm:p-6">
+        <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-[var(--warning-soft)] blur-3xl pointer-events-none" />
         <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/25 to-amber-500/5 border border-amber-500/25 grid place-items-center shrink-0">
-              <svg className="w-5 h-5 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
+            <div className="w-11 h-11 rounded-xl bg-[var(--warning-soft)] grid place-items-center shrink-0 text-[var(--warning)]">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Laporan Deadline CS Order</h1>
-              <p className="text-[13px] text-slate-300 mt-0.5">
-                Per tanggal Deadline Lock · <span className="text-white font-medium">{monthLabelSel} · {monthRows.length} order · {totalQty} pcs · {totalPoint} poin</span>
+              <h1 className="text-xl sm:text-2xl font-bold text-[var(--text)] tracking-tight">Laporan Deadline CS Order</h1>
+              <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+                Per tanggal Deadline Lock · <span className="text-[var(--text)] font-medium">{monthLabelSel} · {monthRows.length} order · {totalQty} pcs · {totalPoint} poin</span>
                 {dateGroups.length > 0 && (
-                  <span className="text-emerald-300"> · ⌀ {(Math.round((totalPoint / dateGroups.length) * 10) / 10).toLocaleString('id-ID')} poin/hari ({dateGroups.length} hari)</span>
+                  <span className="text-[var(--success)]"> · ⌀ {(Math.round((totalPoint / dateGroups.length) * 10) / 10).toLocaleString('id-ID')} poin/hari ({dateGroups.length} hari)</span>
                 )}
-                {needPickCount > 0 && <span className="text-amber-300"> · {needPickCount} paket perlu dipilih tier-nya</span>}
+                {needPickCount > 0 && <span className="text-[var(--warning)]"> · {needPickCount} paket perlu dipilih tier-nya</span>}
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto lg:max-w-[560px] lg:justify-end">
-            <span className="text-xs text-slate-500 uppercase tracking-wider hidden sm:inline shrink-0">Bulan</span>
+            <span className="text-xs text-[var(--text-subtle)] uppercase tracking-wider hidden sm:inline shrink-0">Bulan</span>
             <input type="month" value={selectedMonth} onChange={e => setSelectedMonth(e.target.value)}
-              className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-amber-500/40 date-input shrink-0" />
+              className="bg-[var(--surface-inset)] border border-[var(--border)] text-[var(--text)] text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-[var(--accent)] date-input shrink-0" />
             <button onClick={() => setSelectedMonth(thisMonth)}
-              className="text-xs text-slate-400 hover:text-white px-3 py-2 rounded-lg border border-white/10 hover:bg-white/[0.04] transition-colors shrink-0">Bulan Ini</button>
+              className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] px-3 py-2 rounded-lg border border-[var(--border)] hover:bg-[var(--hover)] transition-colors shrink-0">Bulan Ini</button>
             <button onClick={downloadPdf} disabled={pdfBusy || dateGroups.length === 0}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-300 border border-emerald-500/25 bg-emerald-500/10 hover:bg-emerald-500/15 disabled:opacity-40 px-3 py-2 rounded-lg transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--success)] border border-transparent bg-[var(--success-soft)] hover:brightness-110 disabled:opacity-40 px-3 py-2 rounded-lg transition-colors shrink-0"
               title="Download PDF laporan deadline bulan ini">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
               {pdfBusy ? 'Membuat...' : 'Download PDF'}
             </button>
             <button onClick={downloadExcel} disabled={excelBusy || dateGroups.length === 0}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-green-300 border border-green-500/25 bg-green-500/10 hover:bg-green-500/15 disabled:opacity-40 px-3 py-2 rounded-lg transition-colors shrink-0"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--success)] border border-transparent bg-[var(--success-soft)] hover:brightness-110 disabled:opacity-40 px-3 py-2 rounded-lg transition-colors shrink-0"
               title="Export Excel laporan deadline bulan ini">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75h16.5v16.5H3.75zM3.75 9h16.5M9 3.75v16.5" /></svg>
               {excelBusy ? 'Membuat...' : 'Export Excel'}
             </button>
             <div className="relative flex-1 basis-full sm:basis-[220px] min-w-[180px]">
-              <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
+              <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-subtle)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
               <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari customer, paket, bonus..."
-                className="w-full bg-white/[0.03] border border-white/10 text-white text-sm rounded-lg pl-9 pr-3 py-2.5 focus:outline-none focus:border-amber-500/40" />
+                className="w-full bg-[var(--surface-inset)] border border-[var(--border)] text-[var(--text)] text-sm rounded-lg pl-9 pr-3 py-2.5 focus:outline-none focus:border-[var(--accent)]" />
             </div>
           </div>
         </div>
       </div>
 
       {loading ? (
-        <div className="h-40 grid place-items-center"><div className="w-8 h-8 rounded-full border-2 border-amber-500/20 border-t-amber-400 animate-spin" /></div>
+        <div className="h-40 grid place-items-center"><div className="w-8 h-8 rounded-full border-2 border-[var(--border)] border-t-[var(--accent)] animate-spin" /></div>
       ) : dateGroups.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-white/10 py-16 text-center">
-          <p className="text-sm text-slate-400">Tidak ada order untuk {monthLabelSel}.</p>
+        <div className="rounded-xl border border-dashed border-[var(--border)] py-16 text-center">
+          <p className="text-sm text-[var(--text-muted)]">Tidak ada order untuk {monthLabelSel}.</p>
           {selectedMonth && monthKeys.length > 0 && (
-            <p className="text-xs text-slate-500 mt-1.5">Bulan yang ada data: {monthKeys.map(monthLabel).join(' · ')}.</p>
+            <p className="text-xs text-[var(--text-subtle)] mt-1.5">Bulan yang ada data: {monthKeys.map(monthLabel).join(' · ')}.</p>
           )}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-4 items-start">
           {dateGroups.map(g => (
-          <div key={g.dl} className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-white/[0.06] bg-amber-500/[0.06]">
-              <h2 className="text-base font-bold text-amber-300 tracking-wide">{fmtDL(g.dl)}</h2>
-              <p className="text-[10px] text-slate-500 mt-0.5">Deadline Lock · {g.rows.length} order · {g.qty} pcs · {g.point.toLocaleString('id-ID')} poin</p>
+          <div key={g.dl} className="rounded-xl bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-[var(--border)] bg-[var(--warning-soft)]">
+              <h2 className="text-base font-bold text-[var(--warning)] tracking-wide">{fmtDL(g.dl)}</h2>
+              <p className="text-[10px] text-[var(--text-subtle)] mt-0.5">Deadline Lock · {g.rows.length} order · {g.qty} pcs · {g.point.toLocaleString('id-ID')} poin</p>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs bg-white text-slate-800 border-collapse">
+              <table className="w-full text-xs bg-[var(--surface-1)] text-[var(--text)] border-collapse">
                 <thead>
-                  <tr className="text-[10px] text-slate-700 font-bold uppercase tracking-wide">
-                    <th className="bg-sky-100 border border-slate-300 px-1 py-1.5 text-center w-7">No</th>
-                    <th className="bg-sky-100 border border-slate-300 px-2 py-1.5 text-left">Cust</th>
-                    <th className="bg-sky-100 border border-slate-300 px-1 py-1.5 text-center w-10">Qty</th>
-                    <th className="bg-sky-100 border border-slate-300 px-2 py-1.5 text-left w-24">Paket</th>
-                    <th className="bg-sky-100 border border-slate-300 px-1 py-1.5 text-center w-14">Point</th>
-                    <th className="bg-sky-100 border border-slate-300 px-0.5 py-1.5 w-6"></th>
+                  <tr className="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-wide">
+                    <th className="bg-[var(--surface-2)] border border-[var(--border)] px-1 py-1.5 text-center w-7">No</th>
+                    <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5 text-left">Cust</th>
+                    <th className="bg-[var(--surface-2)] border border-[var(--border)] px-1 py-1.5 text-center w-10">Qty</th>
+                    <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5 text-left w-24">Paket</th>
+                    <th className="bg-[var(--surface-2)] border border-[var(--border)] px-1 py-1.5 text-center w-14">Point</th>
+                    <th className="bg-[var(--surface-2)] border border-[var(--border)] px-0.5 py-1.5 w-6"></th>
                   </tr>
                 </thead>
                 <tbody>
                   {g.rows.map((r, i) => {
                     const isOpen = expandedId === r.id;
                     const L = r.lines.length;
-                    const rowCls = isOpen ? 'bg-sky-50' : 'bg-white hover:bg-slate-50';
+                    const rowCls = isOpen ? 'bg-[var(--accent-soft)]' : 'bg-[var(--surface-1)] hover:bg-[var(--hover)]';
                     const ketText = htmlToText(r.ket);
                     return (
                       <Fragment key={r.id}>
@@ -469,32 +469,32 @@ export default function LaporanDeadlineCsOrderPage() {
                               className={`cursor-pointer transition-colors ${rowCls}`}
                               title="Klik untuk lihat keterangan">
                               {li === 0 && (
-                                <td rowSpan={L} className="border border-slate-300 px-1 py-1.5 text-center tabular-nums text-slate-500 align-middle">{i + 1}</td>
+                                <td rowSpan={L} className="border border-[var(--border)] px-1 py-1.5 text-center tabular-nums text-[var(--text-subtle)] align-middle">{i + 1}</td>
                               )}
                               {li === 0 && (
-                                <td rowSpan={L} className="border border-slate-300 px-2 py-1.5 font-semibold text-slate-800 break-words align-middle">{r.customer || '-'}</td>
+                                <td rowSpan={L} className="border border-[var(--border)] px-2 py-1.5 font-semibold text-[var(--text)] break-words align-middle">{r.customer || '-'}</td>
                               )}
-                              <td className="border border-slate-300 px-1 py-1.5 text-center tabular-nums font-semibold">{l.qty}</td>
-                              <td className="border border-slate-300 px-2 py-1.5">
+                              <td className="border border-[var(--border)] px-1 py-1.5 text-center tabular-nums font-semibold">{l.qty}</td>
+                              <td className="border border-[var(--border)] px-2 py-1.5">
                                 {l.detected ? (
-                                  <span className="uppercase text-[11px] font-semibold tracking-wide text-slate-700">{l.display}</span>
+                                  <span className="uppercase text-[11px] font-semibold tracking-wide text-[var(--text-muted)]">{l.display}</span>
                                 ) : (
                                   <select
                                     value={r.manualTier}
                                     onClick={e => e.stopPropagation()}
                                     onChange={e => { e.stopPropagation(); pickTier(r.id, e.target.value); }}
-                                    className={`bg-white border rounded-md px-1 py-0.5 text-[11px] focus:outline-none cursor-pointer w-full ${r.manualTier ? 'border-slate-300 text-slate-800' : 'border-amber-400 text-amber-700 bg-amber-50'}`}
+                                    className={`border rounded-md px-1 py-0.5 text-[11px] focus:outline-none cursor-pointer w-full ${r.manualTier ? 'bg-[var(--surface-inset)] border-[var(--border)] text-[var(--text)]' : 'bg-[var(--warning-soft)] border-[var(--warning)] text-[var(--warning)]'}`}
                                   >
                                     <option value="">Pilih…</option>
                                     {TIER_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
                                   </select>
                                 )}
                               </td>
-                              <td className="border border-slate-300 px-1 py-1.5 text-center tabular-nums font-bold text-slate-900">
-                                {eff ? linePoint(l, r, celanaMap).toLocaleString('id-ID') : <span className="text-slate-300">—</span>}
+                              <td className="border border-[var(--border)] px-1 py-1.5 text-center tabular-nums font-bold text-[var(--text)]">
+                                {eff ? linePoint(l, r, celanaMap).toLocaleString('id-ID') : <span className="text-[var(--text-subtle)]">—</span>}
                               </td>
                               {li === 0 && (
-                                <td rowSpan={L} className="border border-slate-300 px-0.5 py-1.5 text-center text-slate-400 align-middle">
+                                <td rowSpan={L} className="border border-[var(--border)] px-0.5 py-1.5 text-center text-[var(--text-subtle)] align-middle">
                                   <svg className={`w-3 h-3 inline-block transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                                 </td>
                               )}
@@ -502,23 +502,23 @@ export default function LaporanDeadlineCsOrderPage() {
                           );
                         })}
                         {isOpen && (
-                          <tr className="bg-sky-50/60">
-                            <td className="border border-slate-300 px-2 py-2 text-[11px] text-slate-600 whitespace-pre-wrap break-words" colSpan={6}>
-                              <span className="font-bold text-slate-700 uppercase tracking-wide mr-1">Keterangan:</span>
-                              {ketText ? ketText : <span className="text-slate-400 italic">— tidak ada keterangan —</span>}
+                          <tr className="bg-[var(--accent-soft)]">
+                            <td className="border border-[var(--border)] px-2 py-2 text-[11px] text-[var(--text-muted)] whitespace-pre-wrap break-words" colSpan={6}>
+                              <span className="font-bold text-[var(--text)] uppercase tracking-wide mr-1">Keterangan:</span>
+                              {ketText ? ketText : <span className="text-[var(--text-subtle)] italic">— tidak ada keterangan —</span>}
                             </td>
                           </tr>
                         )}
                       </Fragment>
                     );
                   })}
-                  <tr className="font-bold text-slate-900">
-                    <td className="bg-slate-100 border border-slate-300 px-1 py-1.5" />
-                    <td className="bg-slate-100 border border-slate-300 px-2 py-1.5 uppercase text-[11px] text-slate-600">Total</td>
-                    <td className="bg-emerald-200 border border-slate-400 px-1 py-1.5 text-center tabular-nums text-emerald-900">{g.qty}</td>
-                    <td className="bg-slate-100 border border-slate-300 px-2 py-1.5" />
-                    <td className="bg-rose-200 border border-slate-400 px-1 py-1.5 text-center tabular-nums text-rose-900">{g.point.toLocaleString('id-ID')}</td>
-                    <td className="bg-slate-100 border border-slate-300 px-0.5 py-1.5" />
+                  <tr className="font-bold text-[var(--text)]">
+                    <td className="bg-[var(--surface-2)] border border-[var(--border)] px-1 py-1.5" />
+                    <td className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5 uppercase text-[11px] text-[var(--text-muted)]">Total</td>
+                    <td className="bg-[var(--success-soft)] border border-[var(--border)] px-1 py-1.5 text-center tabular-nums text-[var(--success)]">{g.qty}</td>
+                    <td className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5" />
+                    <td className="bg-[var(--danger-soft)] border border-[var(--border)] px-1 py-1.5 text-center tabular-nums text-[var(--danger)]">{g.point.toLocaleString('id-ID')}</td>
+                    <td className="bg-[var(--surface-2)] border border-[var(--border)] px-0.5 py-1.5" />
                   </tr>
                 </tbody>
               </table>
