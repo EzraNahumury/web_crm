@@ -25,16 +25,16 @@
 | # | Menu | Submenu | Route | Audit | Redesign | Test | Status |
 |---|---|---|---|---|---|---|---|
 | 1 | Dashboard | — | `/dashboard` | Done | Done (token penuh) | Done EXIT=0 | **Completed** |
-| 2 | Merchandiser | Petunjuk | `/merchandiser/petunjuk` | Pending | Pending | Pending | Pending |
-| 3 | Merchandiser | Design | `/merchandiser/design` | Pending | Pending | Pending | Pending |
-| 4 | Merchandiser | Proofing | `/merchandiser/proofing` | Pending | Pending | Pending | Pending |
-| 5 | Merchandiser | Job Ticket | `/merchandiser/job-ticket` | Pending | Pending | Pending | Pending |
-| 6 | Merchandiser | Ringkasan | `/merchandiser/ringkasan` | Pending | Pending | Pending | Pending |
-| 7 | Merchandiser › CS Selling | Daftar Order | `/cs-selling` | Pending | Pending | Pending | Pending |
-| 8 | Merchandiser › CS Selling | Form Leads | `/cs-selling/form-leads` | Pending | Pending | Pending | Pending |
-| 9 | Merchandiser › CS Selling | Resubmit Finance | `/cs-selling/resubmit-finance` | Pending | Pending | Pending | Pending |
-| 10 | Merchandiser › Antrian Design | Antrian | `/antrian-design` | Pending | Pending | Pending | Pending |
-| 11 | Merchandiser › Antrian Design | History Reject | `/antrian-design/history-reject` | Pending | Pending | Pending | Pending |
+| 2 | Merchandiser | Petunjuk | `/merchandiser/petunjuk` | Done | Sudah dark (0 light surface) | — | Review |
+| 3 | Merchandiser | Design | `/merchandiser/design` | Done | Sudah dark (0 light surface) | — | Review |
+| 4 | Merchandiser | Proofing | `/merchandiser/proofing` | Done | Sudah dark (0 light surface) | — | Review |
+| 5 | Merchandiser | Job Ticket | `/merchandiser/job-ticket` | Done | Sudah dark (0 light surface) | — | Review |
+| 6 | Merchandiser | Ringkasan | `/merchandiser/ringkasan` | Done | Sudah dark (0 light surface) | — | Review |
+| 7 | Merchandiser › CS Selling | Daftar Order | `/cs-selling` | Done | Sudah dark (0 light surface; cuma text-slate-600 muted) | — | Review |
+| 8 | Merchandiser › CS Selling | Form Leads | `/cs-selling/form-leads` | Done | Sudah dark (0 light surface) | — | Review |
+| 9 | Merchandiser › CS Selling | Resubmit Finance | `/cs-selling/resubmit-finance` | Done | Sudah dark (0 light surface) | — | Review |
+| 10 | Merchandiser › Antrian Design | Antrian | `/antrian-design` | Done | Sudah dark (0 light surface) | — | Review |
+| 11 | Merchandiser › Antrian Design | History Reject | `/antrian-design/history-reject` | Done | Sudah dark (0 light surface) | — | Review |
 | 12 | Merchandiser › CS Order | Rincian Order | `/orders` | Done | Done (list sudah dark; fix calendar popover putih→token; pembayaran-modal chrome→token, invoice paper TETAP putih fixed utk export PNG/PDF) | Done EXIT=0 | **Completed** |
 | 13 | Merchandiser › CS Order | Bukti Pembayaran | `/orders/bukti-pembayaran` | Done | Sudah dark (tak ada light nyata) | — | Review |
 | 14 | Merchandiser › CS Order | Laporan | `/orders/laporan` | Done | Sudah dark (tak ada light nyata) | — | Review |
