@@ -49,10 +49,10 @@
 | 23 | Gudang | Pembelian Bahan | `/gudang/pembelian-bahan` | Pending | Pending | Pending | Pending |
 | 24 | Gudang | Approval Gudang | `/approval-gudang` | Pending | Pending | Pending | Pending |
 | 25 | Quality Assurance | — | `/quality-assurance` | Pending | Pending | Pending | Pending |
-| 26 | Produksi | Produksi | `/produksi` | Pending | Pending | Pending | Pending |
+| 26 | Produksi | Produksi | `/produksi` | Done | Done (board sudah dark; fix 1 light-leak: mat modal "Desain Mock Up & Pattern" `bg-slate-100`→surface-inset; kotak gambar artwork tetap putih by design) | Done EXIT=0 | **Completed** |
 | 27 | Produksi | Progress Produksi Cust | `/produksi/progress-cust` | Done | Done (Fase 3a token penuh) | Done EXIT=0 | **Completed** |
-| 28 | Produksi | History Produksi | `/produksi/history` | Pending | Pending | Pending | Pending |
-| 29 | Produksi | Tracking Reject | `/produksi/tracking-reject` | Pending | Pending | Pending | Pending |
+| 28 | Produksi | History Produksi | `/produksi/history` | Done | Sudah dark (0 light surface) | — | Review |
+| 29 | Produksi | Tracking Reject | `/produksi/tracking-reject` | Done | Sudah dark (0 light surface) | — | Review |
 | 30 | Progress Produksi | Progress Design | `/progress/design` | Pending | Pending | Pending | Pending |
 | 31 | Progress Produksi | Progress Proofing | `/progress/proofing` | Pending | Pending | Pending | Pending |
 | 32 | Progress Produksi | Progress Layouting | `/progress/layouting` | Pending | Pending | Pending | Pending |

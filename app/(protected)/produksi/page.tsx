@@ -2191,7 +2191,7 @@ function ViewsModal({ woId, onClose }: { woId: number; onClose: () => void }) {
                   <p className="text-sm font-semibold text-white">{String(spec.nama_spesifikasi || `Spec #${idx + 1}`)}</p>
                   {spec.paket && <p className="text-[11px] text-slate-500 mt-0.5">Paket: {String(spec.paket)}</p>}
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-slate-100">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 bg-[var(--surface-inset)]">
                   <div className="rounded-lg overflow-hidden border border-slate-300 bg-white">
                     <div className="bg-emerald-800 text-white text-xs font-bold text-center py-2 tracking-wider">DESAIN MOCK UP</div>
                     <div className="p-3 min-h-[280px] flex items-center justify-center">
