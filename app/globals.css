@@ -10,20 +10,74 @@
   --color-sidebar-hover: #1e293b;
 }
 
+/* ═══════════════════════════════════════════════════════════
+   DESIGN TOKENS (Fase 2 redesign) — SATU sumber warna.
+   Dark = default (:root). Light = [data-theme="light"] override.
+   Komponen pakai bg-[var(--surface-1)] dsb, otomatis ikut tema.
+   ═══════════════════════════════════════════════════════════ */
+:root {
+  --bg:            #0B0F19;  /* page background */
+  --sidebar:       #0D1320;  /* sidebar + topbar */
+  --surface-1:     #141C2B;  /* card / panel */
+  --surface-2:     #192335;  /* panel sekunder / table head / modal */
+  --surface-inset: #0D1117;  /* input / inset */
+  --hover:         #202D42;  /* hover surface */
+
+  --border:        #263449;
+  --border-soft:   rgba(255,255,255,0.06);
+
+  --text:          #F1F5F9;
+  --text-muted:    #94A3B8;
+  --text-subtle:   #64748B;
+
+  --accent:        #3B82F6;
+  --accent-hover:  #2563EB;
+  --accent-soft:   rgba(59,130,246,0.14);
+
+  --success:       #10B981;
+  --warning:       #F59E0B;
+  --danger:        #EF4444;
+  --info:          #38BDF8;
+  --success-soft:  rgba(16,185,129,0.12);
+  --warning-soft:  rgba(245,158,11,0.12);
+  --danger-soft:   rgba(239,68,68,0.14);
+  --info-soft:     rgba(56,189,248,0.12);
+}
+
+[data-theme="light"] {
+  --bg:            #F1F5F9;
+  --sidebar:       #FFFFFF;
+  --surface-1:     #FFFFFF;
+  --surface-2:     #F8FAFC;
+  --surface-inset: #F1F5F9;
+  --hover:         #EEF2F7;
+
+  --border:        #E2E8F0;
+  --border-soft:   rgba(15,23,42,0.08);
+
+  --text:          #0F172A;
+  --text-muted:    #475569;
+  --text-subtle:   #64748B;
+
+  --accent:        #2563EB;
+  --accent-hover:  #1D4ED8;
+  --accent-soft:   rgba(37,99,235,0.12);
+
+  --success-soft:  rgba(16,185,129,0.14);
+  --warning-soft:  rgba(245,158,11,0.16);
+  --danger-soft:   rgba(239,68,68,0.14);
+  --info-soft:     rgba(14,165,233,0.14);
+}
+
 * {
   box-sizing: border-box;
 }
 
 body {
   font-family: var(--font-poppins), system-ui, sans-serif;
-  background: #09090b;
-  color: #e5e7eb;
+  background: var(--bg);
+  color: var(--text);
   -webkit-font-smoothing: antialiased;
-}
-
-[data-theme="light"] body {
-  background: #f8fafc;
-  color: #0f172a;
 }
 
 /* Custom scrollbar */

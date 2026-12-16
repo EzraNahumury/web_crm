@@ -4,14 +4,15 @@
 > Jangan beri **Completed** sebelum `npm run build` EXIT=0 + cek fungsi.
 > Dibuat 2026-12-16 (Fase 1). **Belum ada halaman yang diubah.**
 
-## Fondasi (Fase 2–3)
+## Fondasi (Fase 2)
 | # | Item | Audit | Redesign | Test | Status |
 |---|---|---|---|---|---|
-| F1 | Color tokens (CSS variables dark) di globals.css | Done | — | — | Pending |
-| F2 | Primitive `components/ui/*` (Button/Card/Input/Select/Modal/Table/Badge/PageHeader/EmptyState/Skeleton/Tabs/Tooltip) | Done | — | — | Pending |
-| F3 | Shared layout `AdminLayout` (sidebar/topbar/content) → token | Done | — | — | Pending |
-| F4 | Konsolidasi Modal/ConfirmDialog/Drawer/Toast/Pagination → token | Done | — | — | Pending |
-| F5 | Keputusan toggle light (hapus/pertahankan) | — | — | — | **Blocked** (perlu konfirmasi Ezra) |
+| F1 | Color tokens (CSS variables dark + light) di globals.css | Done | Done | ⏳ | Testing |
+| F2 | Primitive `components/ui/*` (Button/Card/PageHeader/Input/Select/SearchInput/Badge/StatusPill/Modal/ConfirmDialog/Tabs/Table/EmptyState/Skeleton/Spinner) | Done | Done | ⏳ | Testing |
+| F3 | Shared layout `AdminLayout` warna struktural → token (bg/sidebar/header) | Done | Done | ⏳ | Testing |
+| F4 | Konsolidasi Modal/ConfirmDialog/Toast/Pagination → token | Done | Partial (Modal/ConfirmDialog primitif dibuat; konsumen migrasi di Fase 3) | — | In Progress |
+| F5 | Toggle light | — | **DIPERTAHANKAN** (keputusan Ezra 2026-12-16); token punya nilai light | — | Done |
+| F6 | Font | — | **Poppins** (tetap, keputusan Ezra) | — | Done |
 
 ## Perbaikan tema mendesak (hapus "konten putih")
 | # | Halaman | Route | Audit | Redesign | Test | Status |

@@ -378,12 +378,12 @@ function AdminLayout({ user, logout, children }: {
   const filteredNav = ADMIN_NAV.filter(hasMenuAccess);
 
   return (
-    <div className="flex h-screen bg-[#0a0e17]">
+    <div className="flex h-screen bg-[var(--bg)]">
       {/* Mobile overlay */}
       {mobileOpen && <div className="fixed inset-0 bg-black/60 z-40 lg:hidden" onClick={() => setMobileOpen(false)} />}
 
       {/* ── Sidebar ── */}
-      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-[244px] bg-[#0c1120] border-r border-white/[0.06] flex flex-col shrink-0 transform transition-transform duration-200 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-[244px] bg-[var(--sidebar)] border-r border-white/[0.06] flex flex-col shrink-0 transform transition-transform duration-200 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
         {/* Logo — versi baru: logo + wordmark side-by-side, halus,
             tidak ada border pembatas yang berat. */}
         <div className="px-5 h-[72px] flex items-center gap-2 shrink-0">
@@ -503,7 +503,7 @@ function AdminLayout({ user, logout, children }: {
               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 grid place-items-center text-white text-sm font-bold ring-2 ring-emerald-500/20">
                 {(user.nama || user.username).charAt(0).toUpperCase()}
               </div>
-              <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[#0c1120]" />
+              <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-[var(--sidebar)]" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] text-white font-semibold truncate leading-tight">{user.nama || user.username}</p>
@@ -521,7 +521,7 @@ function AdminLayout({ user, logout, children }: {
         {/* Top bar — sticky, kompak, hanya menampilkan trigger mobile
             dan user chip. Nama page tidak duplicate — heading page-level
             sudah ada di masing-masing route. */}
-        <header className="shrink-0 h-14 flex items-center justify-between px-6 border-b border-white/[0.06] bg-[#0a0e17] sticky top-0 z-30 backdrop-blur">
+        <header className="shrink-0 h-14 flex items-center justify-between px-6 border-b border-white/[0.06] bg-[var(--sidebar)] sticky top-0 z-30 backdrop-blur">
           <button
             className="lg:hidden text-slate-400 hover:text-white hover:bg-white/[0.04] transition-colors p-1.5 rounded-lg"
             onClick={() => setMobileOpen(true)}
@@ -849,7 +849,7 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
   useEffect(() => { if (!loading && !user) router.replace('/'); }, [user, loading, router]);
 
   if (loading || !user) return (
-    <div className="min-h-screen grid place-items-center bg-[#09090b]">
+    <div className="min-h-screen grid place-items-center bg-[var(--bg)]">
       <svg className="animate-spin w-5 h-5 text-zinc-700" fill="none" viewBox="0 0 24 24">
         <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
         <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
