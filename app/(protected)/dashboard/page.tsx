@@ -41,12 +41,12 @@ function relTimeFromISO(iso: string): string {
   return `${diff} hari lalu`;
 }
 // Status bayar order → badge (konvexa: Belum bayar / Sebagian / Lunas).
-function payStatus(o: Order): { label: string; bg: string; text: string } {
+function payStatus(o: Order): { label: string; cls: string; dot: string } {
   const paid = (o.dpDesainAmount || 0) + (o.dpProduksiAmount || 0);
   const nominal = o.sallaryProduct || 0;
-  if ((o.pelunasanStatus || '').toUpperCase() === 'APPROVED' || (nominal > 0 && paid >= nominal)) return { label: 'Lunas', bg: '#DCFCE7', text: '#15803D' };
-  if (paid > 0) return { label: 'Sebagian', bg: '#FEF3C7', text: '#B45309' };
-  return { label: 'Belum bayar', bg: '#FEE2E2', text: '#B91C1C' };
+  if ((o.pelunasanStatus || '').toUpperCase() === 'APPROVED' || (nominal > 0 && paid >= nominal)) return { label: 'Lunas', cls: 'bg-[var(--success-soft)] text-[var(--success)]', dot: 'bg-[var(--success)]' };
+  if (paid > 0) return { label: 'Sebagian', cls: 'bg-[var(--warning-soft)] text-[var(--warning)]', dot: 'bg-[var(--warning)]' };
+  return { label: 'Belum bayar', cls: 'bg-[var(--danger-soft)] text-[var(--danger)]', dot: 'bg-[var(--danger)]' };
 }
 
 // Analisa order periode (dari /api/analisa/grafik — qty & nominal sudah
@@ -435,7 +435,7 @@ function ActivityCard({ orders }: { orders: Order[] }) {
             const ps = payStatus(o);
             return (
               <li key={o.rowIndex} className="px-6 py-3 flex items-center gap-3">
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: ps.text }} />
+                <span className={`w-2 h-2 rounded-full shrink-0 ${ps.dot}`} />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-white truncate">
                     Order · <span className="font-semibold">{o.customer || 'Customer'}</span>
@@ -485,7 +485,7 @@ function RecentInvoiceCard({ orders }: { orders: Order[] }) {
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-sm font-bold text-white tabular-nums whitespace-nowrap">{fmtRp(o.sallaryProduct || 0)}</p>
-                  <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold" style={{ background: ps.bg, color: ps.text }}>{ps.label}</span>
+                  <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${ps.cls}`}>{ps.label}</span>
                 </div>
               </li>
             );

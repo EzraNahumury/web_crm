@@ -25,7 +25,7 @@ const fmtDate = (d: string) => {
   return `${Number(dd)} ${B[Number(m) - 1]} ${y}`;
 };
 
-// Avatar — warna solid konvexa, dipilih deterministik dari nama.
+// Avatar — warna solid, dipilih deterministik dari nama.
 const AVATAR_COLORS = ['#0EA5A4', '#3B82F6', '#10B981', '#F97316', '#8B5CF6', '#F43F5E', '#F59E0B', '#06B6D4', '#EC4899', '#6366F1'];
 function avatarColor(name: string): string {
   let h = 0;
@@ -47,16 +47,23 @@ function waLink(phone: string): string {
   return `https://wa.me/${intl}`;
 }
 
-// Label + warna badge status order terakhir.
-function statusBadge(status: string): { label: string; bg: string; text: string; dot: string } {
+// Label + kelas badge (design token soft tint) status order terakhir.
+function statusBadge(status: string): { label: string; cls: string; dot: string } {
   const s = (status || '').toUpperCase();
-  if (s === 'DONE' || s === 'SELESAI') return { label: 'Selesai', bg: '#DCFCE7', text: '#15803D', dot: '#22C55E' };
-  if (s === 'IN_PROGRESS' || s === 'PROSES_PRODUKSI') return { label: 'Proses Produksi', bg: '#FFEDD5', text: '#C2410C', dot: '#F97316' };
-  if (s === 'CONFIRMED') return { label: 'Dikonfirmasi', bg: '#DBEAFE', text: '#1D4ED8', dot: '#3B82F6' };
-  if (s === 'PENDING') return { label: 'Pending', bg: '#FEF9C3', text: '#A16207', dot: '#EAB308' };
-  if (s === 'SELLING') return { label: 'Lead', bg: '#F1F5F9', text: '#475569', dot: '#94A3B8' };
-  if (!s) return { label: '—', bg: '#F1F5F9', text: '#64748B', dot: '#CBD5E1' };
-  return { label: status, bg: '#F1F5F9', text: '#475569', dot: '#94A3B8' };
+  const T = {
+    success: { cls: 'bg-[var(--success-soft)] text-[var(--success)]', dot: 'bg-[var(--success)]' },
+    info: { cls: 'bg-[var(--info-soft)] text-[var(--info)]', dot: 'bg-[var(--info)]' },
+    accent: { cls: 'bg-[var(--accent-soft)] text-[var(--accent)]', dot: 'bg-[var(--accent)]' },
+    warning: { cls: 'bg-[var(--warning-soft)] text-[var(--warning)]', dot: 'bg-[var(--warning)]' },
+    neutral: { cls: 'bg-[var(--hover)] text-[var(--text-muted)]', dot: 'bg-[var(--text-subtle)]' },
+  };
+  if (s === 'DONE' || s === 'SELESAI') return { label: 'Selesai', ...T.success };
+  if (s === 'IN_PROGRESS' || s === 'PROSES_PRODUKSI') return { label: 'Proses Produksi', ...T.info };
+  if (s === 'CONFIRMED') return { label: 'Dikonfirmasi', ...T.accent };
+  if (s === 'PENDING') return { label: 'Pending', ...T.warning };
+  if (s === 'SELLING') return { label: 'Lead', ...T.neutral };
+  if (!s) return { label: '—', ...T.neutral };
+  return { label: status, ...T.neutral };
 }
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -137,7 +144,7 @@ export default function AllCustomerPage() {
         ]);
       }
       const ws = XLSX.utils.aoa_to_sheet(sheetData);
-      const headerStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: 'EA580C' } }, alignment: { horizontal: 'center', vertical: 'center' } };
+      const headerStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '2563EB' } }, alignment: { horizontal: 'center', vertical: 'center' } };
       for (let c = 0; c < sheetData[0].length; c++) {
         const addr = XLSX.utils.encode_cell({ r: 0, c });
         if (ws[addr]) ws[addr].s = headerStyle;
@@ -157,19 +164,19 @@ export default function AllCustomerPage() {
   const totalNominalAll = useMemo(() => filtered.reduce((s, r) => s + r.total_nominal, 0), [filtered]);
 
   return (
-    <div className="kvx-surface rounded-2xl bg-[#F5F6F8] border border-slate-200/70 p-4 sm:p-6 min-h-[70vh]">
+    <div className="min-h-[70vh]">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
         <div>
-          <h1 className="text-[22px] font-extrabold text-slate-800 tracking-tight">Kontak Customer</h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
-            {loading ? 'Memuat…' : <>Total <strong className="text-slate-700">{rows.length}</strong> customer · {rupiah(totalNominalAll)} nilai transaksi</>}
+          <h1 className="text-xl font-bold text-[var(--text)] tracking-tight">Kontak Customer</h1>
+          <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+            {loading ? 'Memuat…' : <>Total <strong className="text-[var(--text)]">{rows.length}</strong> customer · {rupiah(totalNominalAll)} nilai transaksi</>}
           </p>
         </div>
         <button
           onClick={handleDownload}
           disabled={downloading || filtered.length === 0}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--success)] hover:brightness-110 text-white text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -183,28 +190,28 @@ export default function AllCustomerPage() {
         <Select label="Kab/Kota" value={kab} onChange={setKab} options={[{ v: '', l: 'Semua kab/kota' }, ...kabOptions.map(k => ({ v: k, l: k }))]} />
         <Select label="Sumber" value={sumber} onChange={setSumber} options={[{ v: '', l: 'Semua sumber' }, { v: 'Langsung', l: 'Langsung' }, { v: 'Reseller', l: 'Reseller' }]} />
         <div>
-          <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Cari</label>
+          <label className="block text-[11px] font-semibold text-[var(--text-subtle)] uppercase tracking-wider mb-1">Cari</label>
           <div className="relative">
-            <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+            <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-subtle)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
             </svg>
             <input
               type="text" value={search} onChange={e => setSearch(e.target.value)}
               placeholder="Nama, no HP, wilayah…"
-              className="w-full pl-9 pr-3 h-[42px] rounded-xl bg-white border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100"
+              className="w-full pl-9 pr-3 h-[42px] rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
             />
           </div>
         </div>
       </div>
 
-      {error && <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-600 mb-4">{error}</div>}
+      {error && <div className="rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/30 p-4 text-sm text-[var(--danger)] mb-4">{error}</div>}
 
       {/* Table card */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 overflow-hidden shadow-[0_1px_3px_rgba(16,24,40,0.04)]">
+      <div className="rounded-xl bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm" style={{ minWidth: 980 }}>
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/80">
+              <tr className="border-b border-[var(--border)]">
                 <Th>Nama</Th>
                 <Th>Kab/Kota</Th>
                 <Th>Terakhir Order</Th>
@@ -217,17 +224,17 @@ export default function AllCustomerPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i} className="border-b border-slate-100">
-                    <td colSpan={7} className="px-4 py-4"><div className="h-6 bg-slate-100 rounded animate-pulse" /></td>
+                  <tr key={i} className="border-b border-[var(--border-soft)]">
+                    <td colSpan={7} className="px-4 py-4"><div className="h-6 bg-[var(--hover)] rounded animate-pulse" /></td>
                   </tr>
                 ))
               ) : pageRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-16 text-center">
-                    <svg className="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.2}>
+                    <svg className="w-12 h-12 mx-auto text-[var(--text-subtle)] mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
                     </svg>
-                    <p className="text-sm text-slate-400">{search || kab || sumber ? 'Tidak ada hasil untuk filter ini.' : 'Belum ada data customer.'}</p>
+                    <p className="text-sm text-[var(--text-subtle)]">{search || kab || sumber ? 'Tidak ada hasil untuk filter ini.' : 'Belum ada data customer.'}</p>
                   </td>
                 </tr>
               ) : (
@@ -235,7 +242,7 @@ export default function AllCustomerPage() {
                   const badge = statusBadge(row.last_order_status);
                   const wa = waLink(row.customer_phone);
                   return (
-                    <tr key={row.key} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60 transition-colors">
+                    <tr key={row.key} className="border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors">
                       {/* Nama + avatar */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -243,43 +250,43 @@ export default function AllCustomerPage() {
                             {initials(row.customer_nama || '?')}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-800 truncate">{row.customer_nama || '—'}</div>
-                            {row.customer_provinsi && <div className="text-xs text-slate-400 truncate">{row.customer_provinsi}</div>}
+                            <div className="font-semibold text-[var(--text)] truncate">{row.customer_nama || '—'}</div>
+                            {row.customer_provinsi && <div className="text-xs text-[var(--text-subtle)] truncate">{row.customer_provinsi}</div>}
                           </div>
                         </div>
                       </td>
                       {/* Kab/Kota */}
-                      <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{row.customer_kabupaten || '—'}</td>
+                      <td className="px-4 py-3 text-[var(--text-muted)] whitespace-nowrap">{row.customer_kabupaten || '—'}</td>
                       {/* Terakhir order + status */}
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="text-slate-700">{fmtDate(row.last_order_date)}</div>
-                        <span className="inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: badge.bg, color: badge.text }}>
-                          <span className="w-1.5 h-1.5 rounded-full" style={{ background: badge.dot }} />
+                        <div className="text-[var(--text)]">{fmtDate(row.last_order_date)}</div>
+                        <span className={`inline-flex items-center gap-1.5 mt-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${badge.cls}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${badge.dot}`} />
                           {badge.label}
                         </span>
                       </td>
                       {/* Nominal */}
-                      <td className="px-4 py-3 text-right font-semibold text-slate-800 whitespace-nowrap">{rupiah(row.total_nominal)}</td>
+                      <td className="px-4 py-3 text-right font-semibold text-[var(--text)] whitespace-nowrap">{rupiah(row.total_nominal)}</td>
                       {/* Jumlah transaksi */}
                       <td className="px-4 py-3 text-center">
-                        <span className="inline-block min-w-[28px] px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">{row.jumlah_transaksi}</span>
+                        <span className="inline-block min-w-[28px] px-2 py-0.5 rounded-lg bg-[var(--hover)] text-[var(--text)] text-xs font-bold">{row.jumlah_transaksi}</span>
                       </td>
                       {/* Sumber */}
                       <td className="px-4 py-3 whitespace-nowrap">
                         {row.sumber === 'Langsung' ? (
-                          <span className="text-slate-500 text-xs">Langsung</span>
+                          <span className="text-[var(--text-muted)] text-xs">Langsung</span>
                         ) : (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 text-xs font-medium">{row.sumber}</span>
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium">{row.sumber}</span>
                         )}
                       </td>
                       {/* WhatsApp */}
                       <td className="px-4 py-3 whitespace-nowrap">
                         {wa ? (
-                          <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-emerald-600 hover:text-emerald-700 text-sm font-medium">
+                          <a href={wa} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[var(--success)] hover:brightness-110 text-sm font-medium">
                             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 001.51 5.26l-.999 3.648 3.979-1.207z" /></svg>
                             {row.customer_phone}
                           </a>
-                        ) : <span className="text-slate-400 text-xs">—</span>}
+                        ) : <span className="text-[var(--text-subtle)] text-xs">—</span>}
                       </td>
                     </tr>
                   );
@@ -291,10 +298,10 @@ export default function AllCustomerPage() {
 
         {/* Pagination */}
         {!loading && filtered.length > 0 && (
-          <div className="flex items-center justify-between flex-wrap gap-3 px-4 sm:px-5 py-3.5 border-t border-slate-200/80 bg-slate-50/40">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center justify-between flex-wrap gap-3 px-4 sm:px-5 py-3.5 border-t border-[var(--border)] bg-[var(--surface-2)]">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span>Tampilkan</span>
-              <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="rounded-lg bg-white border border-slate-200 px-2 py-1 text-slate-700 focus:outline-none focus:border-orange-400">
+              <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] px-2 py-1 text-[var(--text)] focus:outline-none focus:border-[var(--accent)]">
                 {PAGE_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
               <span>baris · Menampilkan {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} dari {filtered.length}</span>
@@ -303,7 +310,7 @@ export default function AllCustomerPage() {
               <div className="flex items-center gap-1">
                 <PageBtn disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>‹</PageBtn>
                 {buildPageRange(safePage, totalPages).map((p, i) =>
-                  p === '…' ? <span key={`g-${i}`} className="px-2 text-slate-300">…</span>
+                  p === '…' ? <span key={`g-${i}`} className="px-2 text-[var(--text-subtle)]">…</span>
                     : <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>
                 )}
                 <PageBtn disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>›</PageBtn>
@@ -318,15 +325,15 @@ export default function AllCustomerPage() {
 
 function Th({ children, align = 'left' }: { children: React.ReactNode; align?: 'left' | 'right' | 'center' }) {
   const a = align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left';
-  return <th className={`text-[11px] text-slate-400 font-semibold ${a} px-4 py-3 uppercase tracking-wider whitespace-nowrap`}>{children}</th>;
+  return <th className={`bg-[var(--surface-2)] text-[11px] text-[var(--text-subtle)] font-semibold ${a} px-4 py-3 uppercase tracking-wider whitespace-nowrap`}>{children}</th>;
 }
 
 function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { v: string; l: string }[] }) {
   return (
     <div>
-      <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{label}</label>
+      <label className="block text-[11px] font-semibold text-[var(--text-subtle)] uppercase tracking-wider mb-1">{label}</label>
       <select value={value} onChange={e => onChange(e.target.value)}
-        className="w-full h-[42px] rounded-xl bg-white border border-slate-200 px-3 text-sm text-slate-700 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100">
+        className="w-full h-[42px] rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] px-3 text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]">
         {options.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
       </select>
     </div>
@@ -337,7 +344,7 @@ function PageBtn({ children, onClick, disabled, active }: { children: React.Reac
   return (
     <button onClick={onClick} disabled={disabled}
       className={`min-w-[34px] h-[34px] px-2 rounded-lg text-sm font-medium transition-colors ${
-        active ? 'bg-orange-500 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent'
+        active ? 'bg-[var(--accent)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-30 disabled:hover:bg-transparent'
       }`}>
       {children}
     </button>

@@ -14,12 +14,12 @@
 | F5 | Toggle light | — | **DIPERTAHANKAN** (keputusan Ezra 2026-12-16); token punya nilai light | — | Done |
 | F6 | Font | — | **Poppins** (tetap, keputusan Ezra) | — | Done |
 
-## Perbaikan tema mendesak (hapus "konten putih")
+## Perbaikan tema mendesak (hapus "konten putih") — Fase 3a
 | # | Halaman | Route | Audit | Redesign | Test | Status |
 |---|---|---|---|---|---|---|
-| U1 | All Customer (Kontak Customer) | `/analisa/all-customer` | Done | — | — | Pending |
-| U2 | Progress Produksi Cust | `/produksi/progress-cust` | Done | — | — | Pending |
-| U3 | Dashboard section Aktivitas/Invoice | `/dashboard` | Done | — | — | Pending |
+| U1 | All Customer (Kontak Customer) | `/analisa/all-customer` | Done | Done (rewrite dark token: wrapper/card/thead/rows/badge/filter/pagination; statusBadge→tone; accent biru) | ⏳ build | Testing |
+| U2 | Progress Produksi Cust | `/produksi/progress-cust` | Done | Done (rewrite dark token: wrapper/card/stage-icon/progress-bar/chip/pagination; accent biru; WA hijau soft) | ⏳ build | Testing |
+| U3 | Dashboard | `/dashboard` | Done | Done (ternyata section Aktivitas/Invoice SUDAH dark; cuma badge payStatus hex→token soft + dot). Migrasi token penuh dashboard = langkah menu #1 nanti | ⏳ build | Testing |
 
 ## Menu & submenu
 | # | Menu | Submenu | Route | Audit | Redesign | Test | Status |

@@ -20,9 +20,9 @@ const daysBetween = (fromISO: string, toISO: string) => {
   return Math.round((p(toISO) - p(fromISO)) / 86400000);
 };
 
-// Milestone visual (konvexa stage-icon row). SATU milestone = SATU stage
-// produksi nyata (urut sesuai PROD_STAGES_ORDER di lib/advance-stage.ts).
-// "Revisi" tidak ditampilkan (loop kondisional, bukan tahap maju).
+// Milestone visual (stage-icon row). SATU milestone = SATU stage produksi nyata
+// (urut sesuai PROD_STAGES_ORDER di lib/advance-stage.ts). "Revisi" tidak
+// ditampilkan (loop kondisional, bukan tahap maju).
 // done = wo_progress stage itu SELESAI; current = current_stage_id WO = stage itu.
 type Milestone = { key: string; label: string; stage: string; icon: React.ReactNode };
 const ICON = (d: string) => (<svg className="w-[16px] h-[16px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.7}><path strokeLinecap="round" strokeLinejoin="round" d={d} /></svg>);
@@ -197,41 +197,45 @@ export default function ProgressCustPage() {
   };
 
   function statusChip(r: typeof rows[number]) {
-    if (!r.deadline) return <Chip bg="#F1F5F9" text="#64748B">—</Chip>;
+    const NEUTRAL = 'bg-[var(--hover)] text-[var(--text-muted)]';
+    const DANGER = 'bg-[var(--danger-soft)] text-[var(--danger)]';
+    const WARNING = 'bg-[var(--warning-soft)] text-[var(--warning)]';
+    const SUCCESS = 'bg-[var(--success-soft)] text-[var(--success)]';
+    if (!r.deadline) return <Chip cls={NEUTRAL}>—</Chip>;
     const dl = daysBetween(todayISO, r.deadline);
-    if (dl < 0) return <Chip bg="#FEE2E2" text="#B91C1C">Telat {Math.abs(dl)} hari</Chip>;
-    if (dl === 0) return <Chip bg="#FFEDD5" text="#C2410C">Hari ini</Chip>;
-    if (dl <= 5) return <Chip bg="#FEF9C3" text="#A16207">{dl} hari lagi</Chip>;
-    return <Chip bg="#DCFCE7" text="#15803D">{dl} hari lagi</Chip>;
+    if (dl < 0) return <Chip cls={DANGER}>Telat {Math.abs(dl)} hari</Chip>;
+    if (dl === 0) return <Chip cls={WARNING}>Hari ini</Chip>;
+    if (dl <= 5) return <Chip cls={WARNING}>{dl} hari lagi</Chip>;
+    return <Chip cls={SUCCESS}>{dl} hari lagi</Chip>;
   }
 
   return (
-    <div className="kvx-surface rounded-2xl bg-[#F5F6F8] border border-slate-200/70 p-4 sm:p-6 min-h-[70vh]">
+    <div className="min-h-[70vh]">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
         <div>
-          <h1 className="text-[22px] font-extrabold text-slate-800 tracking-tight">Progress Produksi Cust</h1>
-          <p className="text-[13px] text-slate-500 mt-0.5">
-            {loading ? 'Memuat…' : <>Progress produksi per customer · <strong className="text-slate-700">{rows.length}</strong> WO aktif. Klik icon tahap untuk lihat status.</>}
+          <h1 className="text-xl font-bold text-[var(--text)] tracking-tight">Progress Produksi Cust</h1>
+          <p className="text-[13px] text-[var(--text-muted)] mt-0.5">
+            {loading ? 'Memuat…' : <>Progress produksi per customer · <strong className="text-[var(--text)]">{rows.length}</strong> WO aktif. Klik icon tahap untuk lihat status.</>}
           </p>
         </div>
         <div className="relative w-full sm:w-72">
-          <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
+          <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-subtle)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
           </svg>
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari customer, WO, paket, sales…"
-            className="w-full pl-9 pr-3 h-[42px] rounded-xl bg-white border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-100" />
+            className="w-full pl-9 pr-3 h-[42px] rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] text-sm text-[var(--text)] placeholder:text-[var(--text-subtle)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]" />
         </div>
       </div>
 
-      {error && <div className="rounded-xl bg-red-50 border border-red-200 p-4 text-sm text-red-600 mb-4">{error}</div>}
+      {error && <div className="rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/30 p-4 text-sm text-[var(--danger)] mb-4">{error}</div>}
 
       {/* Card */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 overflow-hidden shadow-[0_1px_3px_rgba(16,24,40,0.04)]">
+      <div className="rounded-xl bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm" style={{ minWidth: 1200 }}>
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] text-slate-400 font-semibold uppercase tracking-wider">
+              <tr className="bg-[var(--surface-2)] border-b border-[var(--border)] text-[11px] text-[var(--text-subtle)] font-semibold uppercase tracking-wider">
                 <th className="text-left px-4 py-3">No</th>
                 <th className="text-left px-4 py-3">Desain</th>
                 <th className="text-left px-4 py-3">Pelanggan</th>
@@ -245,38 +249,38 @@ export default function ProgressCustPage() {
             <tbody>
               {loading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b border-slate-100"><td colSpan={8} className="px-4 py-5"><div className="h-8 bg-slate-100 rounded animate-pulse" /></td></tr>
+                  <tr key={i} className="border-b border-[var(--border-soft)]"><td colSpan={8} className="px-4 py-5"><div className="h-8 bg-[var(--hover)] rounded animate-pulse" /></td></tr>
                 ))
               ) : pageRows.length === 0 ? (
-                <tr><td colSpan={8} className="py-16 text-center text-sm text-slate-400">{search ? 'Tidak ada hasil.' : 'Tidak ada WO dalam produksi.'}</td></tr>
+                <tr><td colSpan={8} className="py-16 text-center text-sm text-[var(--text-subtle)]">{search ? 'Tidak ada hasil.' : 'Tidak ada WO dalam produksi.'}</td></tr>
               ) : (
                 pageRows.map((r, idx) => {
                   const wa = waLink(r.phone);
                   return (
-                    <tr key={r.id} className={`border-b border-slate-100 last:border-0 hover:bg-slate-50/60 transition-colors align-top ${r.prioritas ? 'bg-orange-50/40' : ''}`}>
-                      <td className="px-4 py-4 text-slate-400 font-medium">{(safePage - 1) * pageSize + idx + 1}</td>
+                    <tr key={r.id} className={`border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors align-top ${r.prioritas ? 'bg-[var(--warning-soft)]' : ''}`}>
+                      <td className="px-4 py-4 text-[var(--text-subtle)] font-medium">{(safePage - 1) * pageSize + idx + 1}</td>
                       {/* Desain thumbnail */}
                       <td className="px-4 py-4">
-                        <div className="w-14 h-14 rounded-lg bg-slate-100 border border-slate-200 grid place-items-center text-[10px] text-slate-400 text-center leading-tight">Belum ada gambar</div>
+                        <div className="w-14 h-14 rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] grid place-items-center text-[10px] text-[var(--text-subtle)] text-center leading-tight">Belum ada gambar</div>
                       </td>
                       {/* Pelanggan + progress */}
                       <td className="px-4 py-4 min-w-[360px]">
                         <div className="flex items-center gap-2 flex-wrap">
-                          {r.prioritas && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-500 text-white">PRIORITAS</span>}
-                          <span className="font-bold text-orange-600">{r.paket || r.customer}</span>
+                          {r.prioritas && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-[var(--danger)] text-white">PRIORITAS</span>}
+                          <span className="font-bold text-[var(--accent)]">{r.paket || r.customer}</span>
                         </div>
-                        {r.no_order && <div className="text-[12px] font-semibold text-slate-700 mt-0.5">{r.no_order}</div>}
-                        <div className="text-[13px] text-slate-700">{r.customer || '—'}
-                          {r.phone && <span className="text-slate-400"> · {r.phone}</span>}
+                        {r.no_order && <div className="text-[12px] font-semibold text-[var(--text)] mt-0.5">{r.no_order}</div>}
+                        <div className="text-[13px] text-[var(--text)]">{r.customer || '—'}
+                          {r.phone && <span className="text-[var(--text-subtle)]"> · {r.phone}</span>}
                         </div>
-                        <div className="text-[11px] text-slate-400">{r.no_wo}{r.sales && <> · Sales: {r.sales}</>}{r.jumlah ? <> · {r.jumlah} pcs</> : null}</div>
+                        <div className="text-[11px] text-[var(--text-subtle)]">{r.no_wo}{r.sales && <> · Sales: {r.sales}</>}{r.jumlah ? <> · {r.jumlah} pcs</> : null}</div>
                         {/* Stage icon row — 1 icon per tahap produksi (20 tahap) */}
                         <div className="flex items-center gap-1.5 mt-2 mb-1">
-                          <span className="text-[10px] font-semibold text-slate-400">
+                          <span className="text-[10px] font-semibold text-[var(--text-subtle)]">
                             {r.steps.filter(s => s.done).length}/{r.steps.length} tahap
                           </span>
-                          <div className="flex-1 h-1 rounded-full bg-slate-100 overflow-hidden min-w-[60px] max-w-[180px]">
-                            <div className="h-full bg-orange-400 rounded-full transition-all" style={{ width: `${(r.steps.filter(s => s.done).length / r.steps.length) * 100}%` }} />
+                          <div className="flex-1 h-1 rounded-full bg-[var(--hover)] overflow-hidden min-w-[60px] max-w-[180px]">
+                            <div className="h-full bg-[var(--accent)] rounded-full transition-all" style={{ width: `${(r.steps.filter(s => s.done).length / r.steps.length) * 100}%` }} />
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-1 max-w-[560px]">
@@ -285,23 +289,23 @@ export default function ProgressCustPage() {
                               key={st.key}
                               title={`${st.label}: ${st.done ? 'Selesai' : st.current ? 'Sedang dikerjakan' : 'Belum'}`}
                               className={`w-7 h-7 rounded-md grid place-items-center transition-colors ${
-                                st.done ? 'bg-orange-500 text-white' : st.current ? 'bg-orange-100 text-orange-600 ring-2 ring-orange-400' : 'bg-slate-100 text-slate-300'
+                                st.done ? 'bg-[var(--accent)] text-white' : st.current ? 'bg-[var(--accent-soft)] text-[var(--accent)] ring-2 ring-[var(--accent)]' : 'bg-[var(--hover)] text-[var(--text-subtle)]'
                               }`}>
                               {st.icon}
                             </div>
                           ))}
                         </div>
                       </td>
-                      <td className="px-4 py-4 text-slate-600 whitespace-nowrap">{fmtDate(r.dibuat)}</td>
-                      <td className="px-4 py-4 text-slate-600 whitespace-nowrap">{fmtDate(r.deadline)}</td>
+                      <td className="px-4 py-4 text-[var(--text-muted)] whitespace-nowrap">{fmtDate(r.dibuat)}</td>
+                      <td className="px-4 py-4 text-[var(--text-muted)] whitespace-nowrap">{fmtDate(r.deadline)}</td>
                       <td className="px-4 py-4 text-right whitespace-nowrap">
-                        {r.kurang > 0 ? <span className="font-semibold text-rose-600">{rupiah(r.kurang)}</span> : <span className="text-slate-400">Lunas</span>}
+                        {r.kurang > 0 ? <span className="font-semibold text-[var(--danger)]">{rupiah(r.kurang)}</span> : <span className="text-[var(--text-subtle)]">Lunas</span>}
                       </td>
                       <td className="px-4 py-4 text-center whitespace-nowrap">{statusChip(r)}</td>
                       <td className="px-4 py-4 text-center whitespace-nowrap">
                         <div className="flex items-center justify-center gap-1.5">
-                          <Link href="/produksi" className="px-3 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold transition-colors">Proses</Link>
-                          {wa && <a href={wa} target="_blank" rel="noopener noreferrer" title="WhatsApp customer" className="w-8 h-8 grid place-items-center rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition-colors">
+                          <Link href="/produksi" className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold transition-colors">Proses</Link>
+                          {wa && <a href={wa} target="_blank" rel="noopener noreferrer" title="WhatsApp customer" className="w-8 h-8 grid place-items-center rounded-lg bg-[var(--success-soft)] text-[var(--success)] hover:brightness-110 transition-colors">
                             <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24z" /></svg>
                           </a>}
                         </div>
@@ -316,10 +320,10 @@ export default function ProgressCustPage() {
 
         {/* Pagination */}
         {!loading && filtered.length > 0 && (
-          <div className="flex items-center justify-between flex-wrap gap-3 px-4 sm:px-5 py-3.5 border-t border-slate-200/80 bg-slate-50/40">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center justify-between flex-wrap gap-3 px-4 sm:px-5 py-3.5 border-t border-[var(--border)] bg-[var(--surface-2)]">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
               <span>Tampilkan</span>
-              <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="rounded-lg bg-white border border-slate-200 px-2 py-1 text-slate-700 focus:outline-none focus:border-orange-400">
+              <select value={pageSize} onChange={e => setPageSize(Number(e.target.value))} className="rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] px-2 py-1 text-[var(--text)] focus:outline-none focus:border-[var(--accent)]">
                 {PAGE_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
               <span>baris · {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} dari {filtered.length}</span>
@@ -327,7 +331,7 @@ export default function ProgressCustPage() {
             {totalPages > 1 && (
               <div className="flex items-center gap-1">
                 <PageBtn disabled={safePage <= 1} onClick={() => setPage(p => Math.max(1, p - 1))}>‹</PageBtn>
-                <span className="px-2 text-xs text-slate-500">Hal {safePage}/{totalPages}</span>
+                <span className="px-2 text-xs text-[var(--text-muted)]">Hal {safePage}/{totalPages}</span>
                 <PageBtn disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>›</PageBtn>
               </div>
             )}
@@ -335,16 +339,16 @@ export default function ProgressCustPage() {
         )}
       </div>
 
-      <p className="text-[11px] text-slate-400 mt-3 px-1">
-        Icon tahap menandai progress tiap WO (oranye = selesai, bergaris = sedang dikerjakan, abu = belum). Tahap diselesaikan di menu Produksi. WO yang semua tahap selesai (sudah dikirim) pindah ke History Produksi.
+      <p className="text-[11px] text-[var(--text-subtle)] mt-3 px-1">
+        Icon tahap menandai progress tiap WO (biru = selesai, bergaris = sedang dikerjakan, abu = belum). Tahap diselesaikan di menu Produksi. WO yang semua tahap selesai (sudah dikirim) pindah ke History Produksi.
       </p>
     </div>
   );
 }
 
-function Chip({ children, bg, text }: { children: React.ReactNode; bg: string; text: string }) {
-  return <span className="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap" style={{ background: bg, color: text }}>{children}</span>;
+function Chip({ children, cls }: { children: React.ReactNode; cls: string }) {
+  return <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${cls}`}>{children}</span>;
 }
 function PageBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick?: () => void; disabled?: boolean }) {
-  return <button onClick={onClick} disabled={disabled} className="min-w-[34px] h-[34px] px-2 rounded-lg text-sm font-medium text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-30 disabled:hover:bg-transparent transition-colors">{children}</button>;
+  return <button onClick={onClick} disabled={disabled} className="min-w-[34px] h-[34px] px-2 rounded-lg text-sm font-medium text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hover)] disabled:opacity-30 disabled:hover:bg-transparent transition-colors">{children}</button>;
 }
