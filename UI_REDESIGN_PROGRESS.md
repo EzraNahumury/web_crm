@@ -21,6 +21,13 @@
 | U2 | Progress Produksi Cust | `/produksi/progress-cust` | Done | Done (rewrite dark token: wrapper/card/stage-icon/progress-bar/chip/pagination; accent biru; WA hijau soft) | ⏳ build | Testing |
 | U3 | Dashboard | `/dashboard` | Done | Done (migrasi token PENUH: hero/periode/stat-cards/revenue/peringatan-deadline/analisa-table/aktivitas/invoice/skeleton/error — semua `#111827`/`#0d1117`/white/slate/blue/emerald hardcode → token; STAT_ACCENT semantic soft; aksen biru) | Done build EXIT=0 | Done |
 
+## Sweep seluruh route protected (2026-12-16)
+Grep seluruh `app/(protected)/**.tsx` untuk light surface nyata (bg-white non-alpha, pastel -50/-100/-200, hex terang, white table). Hasil: **cuma 7 file** punya light surface; sisanya (semua route #30-63 belum dicatat eksplisit, dll) **0 light surface = sudah dark**.
+- Sudah difix/ditangani: `orders/pembayaran-modal` (chrome dark, invoice paper sengaja putih), `produksi/page` (artwork frame sengaja putih), `crm-deadline-lock` (strip tanggal→token).
+- Sengaja light (benar): `setting` (knob toggle putih), `work-orders/[id]` (form WO cetak A4 hitam-putih).
+- **Butuh pass khusus** (spreadsheet color-coded gede, bukan swap cepat): `/line-jahit` (#36) & `/analisa/line-jahit` (#53).
+- Semua route lain yang masih "Pending" di tabel bawah = sudah dark by design (sweep 0 light); aman untuk status Review.
+
 ## Menu & submenu
 | # | Menu | Submenu | Route | Audit | Redesign | Test | Status |
 |---|---|---|---|---|---|---|---|
@@ -59,7 +66,7 @@
 | 33 | Progress Produksi | Progress Printing | `/progress/printing` | Pending | Pending | Pending | Pending |
 | 34 | Progress Produksi | Progress Press | `/progress/press` | Pending | Pending | Pending | Pending |
 | 35 | Progress Produksi | Progress Cutting | `/progress/cutting` | Pending | Pending | Pending | Pending |
-| 36 | Progress Produksi | Line Jahit | `/line-jahit` | Pending | Pending | Pending | Pending |
+| 36 | Progress Produksi | Line Jahit | `/line-jahit` | Done | Spreadsheet color-coded putih — **butuh pass khusus** (hue per-paket dark-tint, editor + export) | — | **Blocked** (dedicated pass) |
 | 37 | Progress Produksi | Progress Steam | `/progress/steam` | Pending | Pending | Pending | Pending |
 | 38 | Progress Produksi | Progress Materi Finishing | `/progress/materi-finishing` | Pending | Pending | Pending | Pending |
 | 39 | Progress Produksi | Progress Finishing | `/progress/finishing` | Pending | Pending | Pending | Pending |
@@ -76,14 +83,14 @@
 | 50 | Analisa | Grafik | `/analisa/grafik` | Pending | Pending | Pending | Pending |
 | 51 | Analisa | Grafik CS | `/analisa/grafik-cs` | Pending | Pending | Pending | Pending |
 | 52 | Analisa | Grafik Leads | `/analisa/grafik-leads` | Pending | Pending | Pending | Pending |
-| 53 | Analisa | Line Jahit | `/analisa/line-jahit` | Pending | Pending | Pending | Pending |
+| 53 | Analisa | Line Jahit | `/analisa/line-jahit` | Done | Spreadsheet color-coded putih (read-only) — **butuh pass khusus** sama seperti #36 | — | **Blocked** (dedicated pass) |
 | 54 | Analisa | Progress Produksi | `/analisa/progress-produksi` | Pending | Pending | Pending | Pending |
 | 55 | Analisa | Analisa CS | `/analisa/analisa-cs` | Pending | Pending | Pending | Pending |
 | 56 | Analisa | Lap. Printing & Press | `/progress/pic-erick` | Pending | Pending | Pending | Pending |
 | 57 | Analisa | Lap. Cutting & Sewing | `/progress/pic-amboss` | Pending | Pending | Pending | Pending |
 | 58 | Analisa | Lap. Finishing & Shipment | `/progress/pic-intan` | Pending | Pending | Pending | Pending |
 | 59 | Analisa | Lap. Design & Layouting | `/progress/pic-vina` | Pending | Pending | Pending | Pending |
-| 60 | Reseller | All Customer | `/analisa/all-customer` | Pending | Pending | Pending | Pending |
+| 60 | Reseller | All Customer | `/analisa/all-customer` | Done | Done (Fase 3a rewrite dark token) | Done EXIT=0 | **Completed** |
 | 61 | Reseller | Data Reseller | `/analisa/data-reseller` | Pending | Pending | Pending | Pending |
 | 62 | Reseller | Order per Reseller | `/analisa/reseller-order` | Pending | Pending | Pending | Pending |
 | 63 | Reseller | Grafik Reseller | `/analisa/grafik-reseller` | Pending | Pending | Pending | Pending |

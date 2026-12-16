@@ -132,7 +132,7 @@ function BoardTable({ group }: { group: Group }) {
   return (
     <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
       {/* Date label */}
-      <div className="px-4 py-2 bg-white text-slate-800 border-b border-slate-200">
+      <div className="px-4 py-2 bg-[var(--surface-2)] text-[var(--text)] border-b border-[var(--border)]">
         <p className="text-sm font-bold" title={fmtDateShort(group.date)}>{fmtDayYear(group.date)}</p>
       </div>
 
