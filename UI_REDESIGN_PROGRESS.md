@@ -19,7 +19,7 @@
 |---|---|---|---|---|---|---|
 | U1 | All Customer (Kontak Customer) | `/analisa/all-customer` | Done | Done (rewrite dark token: wrapper/card/thead/rows/badge/filter/pagination; statusBadge→tone; accent biru) | ⏳ build | Testing |
 | U2 | Progress Produksi Cust | `/produksi/progress-cust` | Done | Done (rewrite dark token: wrapper/card/stage-icon/progress-bar/chip/pagination; accent biru; WA hijau soft) | ⏳ build | Testing |
-| U3 | Dashboard | `/dashboard` | Done | Done (ternyata section Aktivitas/Invoice SUDAH dark; cuma badge payStatus hex→token soft + dot). Migrasi token penuh dashboard = langkah menu #1 nanti | ⏳ build | Testing |
+| U3 | Dashboard | `/dashboard` | Done | Done (migrasi token PENUH: hero/periode/stat-cards/revenue/peringatan-deadline/analisa-table/aktivitas/invoice/skeleton/error — semua `#111827`/`#0d1117`/white/slate/blue/emerald hardcode → token; STAT_ACCENT semantic soft; aksen biru) | Done build EXIT=0 | Done |
 
 ## Menu & submenu
 | # | Menu | Submenu | Route | Audit | Redesign | Test | Status |
