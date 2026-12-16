@@ -47,38 +47,38 @@ interface LineJahitRow {
 // ditulis literal supaya JIT scanner Tailwind bisa detect.
 const PAKET_PALETTE = [
   { // 1 — kuning (default STANDAR)
-    tableHead: 'bg-yellow-100',
-    tableSub: 'bg-yellow-50',
+    tableHead: 'bg-yellow-500/20',
+    tableSub: 'bg-yellow-500/10',
     formHead: 'bg-yellow-500/15 text-yellow-200 border-yellow-500/30',
     formRing: 'focus:border-yellow-500/40',
   },
   { // 2 — biru (default KLASIK)
-    tableHead: 'bg-blue-100',
-    tableSub: 'bg-blue-50',
+    tableHead: 'bg-blue-500/20',
+    tableSub: 'bg-blue-500/10',
     formHead: 'bg-blue-500/15 text-blue-200 border-blue-500/30',
     formRing: 'focus:border-blue-500/40',
   },
   { // 3 — pink (default PRO)
-    tableHead: 'bg-pink-100',
-    tableSub: 'bg-pink-50',
+    tableHead: 'bg-pink-500/20',
+    tableSub: 'bg-pink-500/10',
     formHead: 'bg-pink-500/15 text-pink-200 border-pink-500/30',
     formRing: 'focus:border-pink-500/40',
   },
   { // 4 — hijau
-    tableHead: 'bg-emerald-100',
-    tableSub: 'bg-emerald-50',
+    tableHead: 'bg-emerald-500/20',
+    tableSub: 'bg-emerald-500/10',
     formHead: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/30',
     formRing: 'focus:border-emerald-500/40',
   },
   { // 5 — oranye
-    tableHead: 'bg-orange-100',
-    tableSub: 'bg-orange-50',
+    tableHead: 'bg-orange-500/20',
+    tableSub: 'bg-orange-500/10',
     formHead: 'bg-orange-500/15 text-orange-200 border-orange-500/30',
     formRing: 'focus:border-orange-500/40',
   },
   { // 6 — ungu
-    tableHead: 'bg-violet-100',
-    tableSub: 'bg-violet-50',
+    tableHead: 'bg-violet-500/20',
+    tableSub: 'bg-violet-500/10',
     formHead: 'bg-violet-500/15 text-violet-200 border-violet-500/30',
     formRing: 'focus:border-violet-500/40',
   },
@@ -726,26 +726,26 @@ export default function LineJahitPage() {
 
       {/* Tabel Line Jahit — full width */}
       <div className="rounded-2xl bg-[#111827] border border-white/[0.06]">
-          <div className="rounded-t-2xl px-4 py-2 bg-white text-slate-800 border-b border-slate-200 font-bold text-sm tracking-wide">
+          <div className="rounded-t-2xl px-4 py-2 bg-[var(--surface-1)] text-[var(--text)] border-b border-[var(--border)] font-bold text-sm tracking-wide">
             BULAN {monthLabel}
           </div>
 
           <table className="w-full min-w-[720px] text-sm border-collapse">
               <thead style={{ position: 'sticky', top: 0, zIndex: 40 }}>
-                <tr className="text-slate-800">
-                  <th rowSpan={3} className="bg-rose-100 border border-slate-300 px-2 py-2 text-center font-bold w-24 align-middle">TANGGAL</th>
-                  <th rowSpan={3} className="bg-rose-100 border border-slate-300 px-2 py-2 text-center font-bold align-middle">CUSTOMER</th>
-                  <th colSpan={paketCount * 2} className="bg-orange-100 border border-slate-300 px-2 py-2 text-center font-bold">PAKET</th>
-                  <th rowSpan={3} className="bg-emerald-100 border border-slate-300 px-2 py-2 text-center font-bold w-20 align-middle">TARGET</th>
-                  <th rowSpan={3} className="bg-sky-100 border border-slate-300 px-2 py-2 text-center font-bold w-20 align-middle">REALISASI</th>
-                  <th rowSpan={3} className="bg-amber-100 border border-slate-300 px-2 py-2 text-center font-bold w-20 align-middle">SELISIH</th>
-                  <th rowSpan={3} className="bg-rose-100 border border-slate-300 px-2 py-2 text-center font-bold w-20 align-middle"></th>
+                <tr className="text-[var(--text)]">
+                  <th rowSpan={3} className="bg-rose-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold w-24 align-middle">TANGGAL</th>
+                  <th rowSpan={3} className="bg-rose-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold align-middle">CUSTOMER</th>
+                  <th colSpan={paketCount * 2} className="bg-orange-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold">PAKET</th>
+                  <th rowSpan={3} className="bg-emerald-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold w-20 align-middle">TARGET</th>
+                  <th rowSpan={3} className="bg-sky-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold w-20 align-middle">REALISASI</th>
+                  <th rowSpan={3} className="bg-amber-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold w-20 align-middle">SELISIH</th>
+                  <th rowSpan={3} className="bg-rose-500/20 border border-[var(--border)] px-2 py-2 text-center font-bold w-20 align-middle"></th>
                 </tr>
-                <tr className="text-slate-800">
+                <tr className="text-[var(--text)]">
                   {paketList.map(p => {
                     const c = paketColor(p.urutan);
                     return (
-                      <th key={p.id} colSpan={2} className={`${c.tableHead} border border-slate-300 px-2 py-1.5 text-center font-semibold relative`}>
+                      <th key={p.id} colSpan={2} className={`${c.tableHead} border border-[var(--border)] px-2 py-1.5 text-center font-semibold relative`}>
                         <div className="leading-tight">{p.nama}</div>
                         <div className="text-[9px] font-normal text-slate-500 leading-tight" title={`Rate atasan ${fmtRupiah(p.rate_atasan)} · celana ${fmtRupiah(p.rate_celana)}`}>
                           {fmtPoin(poinAtasan(p))} / {fmtPoin(poinCelana(p))} poin
@@ -764,12 +764,12 @@ export default function LineJahitPage() {
                     );
                   })}
                 </tr>
-                <tr className="text-slate-700 text-xs">
+                <tr className="text-[var(--text-muted)] text-xs">
                   {paketList.flatMap(p => {
                     const c = paketColor(p.urutan);
                     return [
-                      <th key={`${p.id}-a`} className={`${c.tableSub} border border-slate-300 px-1.5 py-1 text-center font-medium w-16`}>ATASAN</th>,
-                      <th key={`${p.id}-c`} className={`${c.tableSub} border border-slate-300 px-1.5 py-1 text-center font-medium w-16`}>CELANA</th>,
+                      <th key={`${p.id}-a`} className={`${c.tableSub} border border-[var(--border)] px-1.5 py-1 text-center font-medium w-16`}>ATASAN</th>,
+                      <th key={`${p.id}-c`} className={`${c.tableSub} border border-[var(--border)] px-1.5 py-1 text-center font-medium w-16`}>CELANA</th>,
                     ];
                   })}
                 </tr>
@@ -777,40 +777,40 @@ export default function LineJahitPage() {
               <tbody>
                 {Object.keys(groupedByDate).length === 0 ? (
                   <tr>
-                    <td colSpan={bodyColCount} className="border border-slate-300 px-3 py-8 text-center text-sm text-slate-500 bg-white">
+                    <td colSpan={bodyColCount} className="border border-[var(--border)] px-3 py-8 text-center text-sm text-slate-500 bg-[var(--surface-1)]">
                       Belum ada data untuk bulan ini. Tambah baris di atas.
                     </td>
                   </tr>
                 ) : (
                   Object.entries(groupedByDate).map(([date, group]) => (
                     group.map((r, i) => (
-                      <tr key={r.id} className="bg-white hover:bg-slate-50 text-slate-800 text-sm">
+                      <tr key={r.id} className="bg-[var(--surface-1)] hover:bg-[var(--surface-2)] text-[var(--text)] text-sm">
                         {i === 0 && (
-                          <td rowSpan={group.length} className="border border-slate-300 px-2 py-2 text-center text-slate-700 font-medium align-middle">
+                          <td rowSpan={group.length} className="border border-[var(--border)] px-2 py-2 text-center text-[var(--text-muted)] font-medium align-middle">
                             {fmtDayShort(date)}
                           </td>
                         )}
-                        <td className="border border-slate-300 px-2 py-1">
+                        <td className="border border-[var(--border)] px-2 py-1">
                           <input
                             type="text"
                             defaultValue={r.customer}
                             onBlur={e => {
                               if (e.target.value !== r.customer) updateCustomer(r.id, e.target.value);
                             }}
-                            className="w-full bg-transparent focus:bg-slate-50 focus:outline-none px-1 py-0.5 rounded"
+                            className="w-full bg-transparent focus:bg-[var(--surface-2)] focus:outline-none px-1 py-0.5 rounded"
                           />
                         </td>
                         {paketList.flatMap(p => {
                           const keyA = `${p.kolom_prefix}_atasan`;
                           const keyC = `${p.kolom_prefix}_celana`;
                           return [
-                            <td key={`${p.id}-a`} className="border border-slate-300 px-1 py-1 text-center">
+                            <td key={`${p.id}-a`} className="border border-[var(--border)] px-1 py-1 text-center">
                               <QtyCell
                                 value={Number(r[keyA]) || 0}
                                 onCommit={val => updateCell(r.id, keyA, val)}
                               />
                             </td>,
-                            <td key={`${p.id}-c`} className="border border-slate-300 px-1 py-1 text-center">
+                            <td key={`${p.id}-c`} className="border border-[var(--border)] px-1 py-1 text-center">
                               <QtyCell
                                 value={Number(r[keyC]) || 0}
                                 onCommit={val => updateCell(r.id, keyC, val)}
@@ -819,7 +819,7 @@ export default function LineJahitPage() {
                           ];
                         })}
                         {i === 0 && (
-                          <td rowSpan={group.length} className="border border-slate-300 px-2 py-1 text-center align-middle tabular-nums font-semibold text-emerald-700 bg-emerald-50/40" title={`Target poin harian = beban gaji ÷ ${BASE_RATE_POIN}`}>
+                          <td rowSpan={group.length} className="border border-[var(--border)] px-2 py-1 text-center align-middle tabular-nums font-semibold text-[var(--success)] bg-emerald-500/15" title={`Target poin harian = beban gaji ÷ ${BASE_RATE_POIN}`}>
                             {(targetByDate[date] || 0) > 0
                               ? fmtPoin(targetByDate[date])
                               : <span className="text-slate-300 font-normal">—</span>}
@@ -828,7 +828,7 @@ export default function LineJahitPage() {
                         {i === 0 && (() => {
                           const totalRp = group.reduce((s, gr) => s + realisasiPoin(gr, paketList), 0);
                           return (
-                            <td rowSpan={group.length} className="border border-slate-300 px-2 py-1 text-center align-middle tabular-nums font-semibold text-sky-700 bg-sky-50/40" title={`Realisasi harian = Σ qty × poin`}>
+                            <td rowSpan={group.length} className="border border-[var(--border)] px-2 py-1 text-center align-middle tabular-nums font-semibold text-[var(--info)] bg-sky-500/15" title={`Realisasi harian = Σ qty × poin`}>
                               {totalRp > 0 ? fmtPoin(totalRp) : <span className="text-slate-300 font-normal">—</span>}
                             </td>
                           );
@@ -838,26 +838,26 @@ export default function LineJahitPage() {
                           const totalRp = group.reduce((s, gr) => s + realisasiPoin(gr, paketList), 0);
                           if (tgt === 0 && totalRp === 0) {
                             return (
-                              <td rowSpan={group.length} className="border border-slate-300 px-2 py-1 text-center align-middle text-slate-300">—</td>
+                              <td rowSpan={group.length} className="border border-[var(--border)] px-2 py-1 text-center align-middle text-slate-300">—</td>
                             );
                           }
                           const diff = totalRp - tgt;
                           const isPositive = diff >= 0;
                           const cls = isPositive
-                            ? 'bg-emerald-50/60 text-emerald-700'
-                            : 'bg-rose-50/60 text-rose-700';
+                            ? 'bg-emerald-500/15 text-[var(--success)]'
+                            : 'bg-rose-500/15 text-[var(--danger)]';
                           const sign = isPositive ? '+' : '−';
                           return (
-                            <td rowSpan={group.length} className={`border border-slate-300 px-2 py-1 text-center align-middle tabular-nums font-bold ${cls}`} title={`Selisih = Realisasi − Target`}>
+                            <td rowSpan={group.length} className={`border border-[var(--border)] px-2 py-1 text-center align-middle tabular-nums font-bold ${cls}`} title={`Selisih = Realisasi − Target`}>
                               {sign}{fmtPoin(Math.abs(diff))}
                             </td>
                           );
                         })()}
-                        <td className="border border-slate-300 px-1 py-1 text-center">
+                        <td className="border border-[var(--border)] px-1 py-1 text-center">
                           <div className="flex items-center justify-center gap-0.5">
                             <button
                               onClick={() => setEditingRow(r)}
-                              className="text-amber-600 hover:text-amber-800 p-1 rounded hover:bg-amber-50"
+                              className="text-[var(--warning)] hover:text-[var(--warning)] p-1 rounded hover:bg-amber-500/10"
                               title="Edit baris"
                             >
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -866,7 +866,7 @@ export default function LineJahitPage() {
                             </button>
                             <button
                               onClick={() => deleteRow(r.id, r.customer)}
-                              className="text-rose-500 hover:text-rose-700 p-1 rounded hover:bg-rose-50"
+                              className="text-rose-500 hover:text-[var(--danger)] p-1 rounded hover:bg-rose-500/10"
                               title="Hapus baris"
                             >
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
@@ -882,19 +882,19 @@ export default function LineJahitPage() {
               </tbody>
               {rows.length > 0 && (
                 <tfoot>
-                  <tr className="bg-yellow-200 text-slate-900 text-sm font-bold">
-                    <td colSpan={2} className="border border-slate-400 px-3 py-2 text-center uppercase tracking-wide">Total</td>
+                  <tr className="bg-yellow-500/25 text-[var(--text)] text-sm font-bold">
+                    <td colSpan={2} className="border border-[var(--border)] px-3 py-2 text-center uppercase tracking-wide">Total</td>
                     {paketList.flatMap(p => {
                       const s = summary.per[p.id] || { atasan: 0, celana: 0 };
                       return [
-                        <td key={`${p.id}-a`} className="border border-slate-400 px-2 py-2 text-center">{s.atasan}</td>,
-                        <td key={`${p.id}-c`} className="border border-slate-400 px-2 py-2 text-center">{s.celana}</td>,
+                        <td key={`${p.id}-a`} className="border border-[var(--border)] px-2 py-2 text-center">{s.atasan}</td>,
+                        <td key={`${p.id}-c`} className="border border-[var(--border)] px-2 py-2 text-center">{s.celana}</td>,
                       ];
                     })}
-                    <td className="border border-slate-400 px-2 py-2 text-center tabular-nums text-emerald-800">
+                    <td className="border border-[var(--border)] px-2 py-2 text-center tabular-nums text-[var(--success)]">
                       {fmtPoin(Object.values(targetByDate).reduce((a, b) => a + b, 0))}
                     </td>
-                    <td className="border border-slate-400 px-2 py-2 text-center tabular-nums text-sky-800">
+                    <td className="border border-[var(--border)] px-2 py-2 text-center tabular-nums text-[var(--info)]">
                       {fmtPoin(rows.reduce((s, r) => s + realisasiPoin(r, paketList), 0))}
                     </td>
                     {(() => {
@@ -902,15 +902,15 @@ export default function LineJahitPage() {
                       const totalRp = rows.reduce((s, r) => s + realisasiPoin(r, paketList), 0);
                       const diff = totalRp - totalTgt;
                       const isPositive = diff >= 0;
-                      const cls = isPositive ? 'text-emerald-800' : 'text-rose-800';
+                      const cls = isPositive ? 'text-[var(--success)]' : 'text-[var(--danger)]';
                       const sign = isPositive ? '+' : '−';
                       return (
-                        <td className={`border border-slate-400 px-2 py-2 text-center tabular-nums ${cls}`}>
+                        <td className={`border border-[var(--border)] px-2 py-2 text-center tabular-nums ${cls}`}>
                           {sign}{fmtPoin(Math.abs(diff))}
                         </td>
                       );
                     })()}
-                    <td className="border border-slate-400 px-1 py-2"></td>
+                    <td className="border border-[var(--border)] px-1 py-2"></td>
                   </tr>
                 </tfoot>
               )}
@@ -920,10 +920,10 @@ export default function LineJahitPage() {
       {/* Summary panel — di bawah tabel Line Jahit */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div className="rounded-2xl overflow-hidden border border-white/[0.06]">
-          <div className="bg-yellow-200 text-slate-800 text-center py-2 font-bold text-sm">
+          <div className="bg-yellow-500/25 text-[var(--text)] text-center py-2 font-bold text-sm">
             PENJAHIT INTERNAL BULAN {monthLabel.split(' ')[0]}
           </div>
-          <table className="w-full text-sm bg-white text-slate-800">
+          <table className="w-full text-sm bg-[var(--surface-1)] text-[var(--text)]">
             <tbody>
               {paketList.map(p => {
                 const c = paketColor(p.urutan);
@@ -937,22 +937,22 @@ export default function LineJahitPage() {
         </div>
 
         <div className="rounded-2xl overflow-hidden border border-orange-500/40">
-          <div className="bg-orange-400 text-slate-900 text-center py-2 font-bold text-sm uppercase tracking-wider">
+          <div className="bg-orange-500/40 text-[var(--text)] text-center py-2 font-bold text-sm uppercase tracking-wider">
             Grand Total
           </div>
-          <table className="w-full text-sm bg-orange-100 text-slate-900">
+          <table className="w-full text-sm bg-orange-500/20 text-[var(--text)]">
             <tbody>
               <tr>
-                <td className="border border-orange-300 px-3 py-2 font-semibold">GRAND TOTAL ATASAN</td>
-                <td className="border border-orange-300 px-3 py-2 text-right font-bold tabular-nums">{summary.grandAtasan}</td>
+                <td className="border border-[var(--border)] px-3 py-2 font-semibold">GRAND TOTAL ATASAN</td>
+                <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums">{summary.grandAtasan}</td>
               </tr>
               <tr>
-                <td className="border border-orange-300 px-3 py-2 font-semibold">GRAND TOTAL CELANA</td>
-                <td className="border border-orange-300 px-3 py-2 text-right font-bold tabular-nums">{summary.grandCelana}</td>
+                <td className="border border-[var(--border)] px-3 py-2 font-semibold">GRAND TOTAL CELANA</td>
+                <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums">{summary.grandCelana}</td>
               </tr>
               <tr>
-                <td className="border border-orange-300 px-3 py-2 font-bold uppercase">Grand Total</td>
-                <td className="border border-orange-300 px-3 py-2 text-right font-bold tabular-nums text-lg">{summary.grandTotal}</td>
+                <td className="border border-[var(--border)] px-3 py-2 font-bold uppercase">Grand Total</td>
+                <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums text-lg">{summary.grandTotal}</td>
               </tr>
             </tbody>
           </table>
@@ -1002,13 +1002,13 @@ function FragmentRow({ paket, palette, atasan, celana }: {
   return (
     <>
       <tr>
-        <td rowSpan={2} className={`${palette.tableHead} border border-slate-300 px-3 py-2 font-bold text-center align-middle`}>{paket.nama}</td>
-        <td className={`${palette.tableSub} border border-slate-300 px-3 py-2`}>ATASAN</td>
-        <td className="border border-slate-300 px-3 py-2 text-right font-bold tabular-nums">{atasan}</td>
+        <td rowSpan={2} className={`${palette.tableHead} border border-[var(--border)] px-3 py-2 font-bold text-center align-middle`}>{paket.nama}</td>
+        <td className={`${palette.tableSub} border border-[var(--border)] px-3 py-2`}>ATASAN</td>
+        <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums">{atasan}</td>
       </tr>
       <tr>
-        <td className={`${palette.tableSub} border border-slate-300 px-3 py-2`}>CELANA</td>
-        <td className="border border-slate-300 px-3 py-2 text-right font-bold tabular-nums">{celana}</td>
+        <td className={`${palette.tableSub} border border-[var(--border)] px-3 py-2`}>CELANA</td>
+        <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums">{celana}</td>
       </tr>
     </>
   );
@@ -1414,7 +1414,7 @@ function QtyCell({ value, onCommit }: { value: number; onCommit: (val: number) =
           if (e.key === 'Enter') { (e.target as HTMLInputElement).blur(); }
           if (e.key === 'Escape') { setLocal(String(value || '')); setEditing(false); }
         }}
-        className="w-full bg-transparent text-center focus:outline-none focus:bg-slate-100 rounded tabular-nums"
+        className="w-full bg-transparent text-center focus:outline-none focus:bg-[var(--surface-2)] rounded tabular-nums"
       />
     );
   }
@@ -1422,7 +1422,7 @@ function QtyCell({ value, onCommit }: { value: number; onCommit: (val: number) =
     <button
       type="button"
       onClick={() => setEditing(true)}
-      className="w-full text-center hover:bg-slate-100 rounded px-1 py-0.5 tabular-nums"
+      className="w-full text-center hover:bg-[var(--surface-2)] rounded px-1 py-0.5 tabular-nums"
     >
       {value > 0 ? value : <span className="text-slate-300">—</span>}
     </button>
@@ -1603,32 +1603,32 @@ function BoronganCmtView({ table, title, accent, month, paketList }: {
 
       {/* Tabel data */}
       <div className="rounded-2xl bg-[#111827] border border-white/[0.06] overflow-hidden">
-        <div className="rounded-t-2xl px-4 py-2 bg-white text-slate-800 border-b border-slate-200 font-bold text-sm tracking-wide">
+        <div className="rounded-t-2xl px-4 py-2 bg-[var(--surface-1)] text-[var(--text)] border-b border-[var(--border)] font-bold text-sm tracking-wide">
           {title.toUpperCase()} · {monthLabel}
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm bg-white text-slate-800 border-collapse">
+          <table className="w-full text-sm bg-[var(--surface-1)] text-[var(--text)] border-collapse">
             <thead>
               <tr className="text-[11px] text-slate-600 uppercase tracking-wide">
-                <th className="bg-slate-100 border border-slate-300 px-2 py-1.5">No</th>
-                <th className="bg-slate-100 border border-slate-300 px-2 py-1.5">Tanggal</th>
-                <th className="bg-slate-100 border border-slate-300 px-2 py-1.5 text-left">Nama Penjahit</th>
-                <th className="bg-slate-100 border border-slate-300 px-2 py-1.5 text-left">Nama WO</th>
+                <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5">No</th>
+                <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5">Tanggal</th>
+                <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5 text-left">Nama Penjahit</th>
+                <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5 text-left">Nama WO</th>
                 {paketList.map(p => (
-                  <th key={p.id} className="bg-slate-50 border border-slate-300 px-2 py-1.5">
+                  <th key={p.id} className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5">
                     {p.nama}
                     <div className="text-[9px] normal-case font-normal text-slate-400">Atasan / Celana</div>
                   </th>
                 ))}
-                <th className="bg-slate-100 border border-slate-300 px-2 py-1.5">Total</th>
-                <th className="bg-slate-100 border border-slate-300 px-2 py-1.5">Aksi</th>
+                <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5">Total</th>
+                <th className="bg-[var(--surface-2)] border border-[var(--border)] px-2 py-1.5">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={colSpan} className="border border-slate-300 px-3 py-6 text-center text-xs text-slate-400">Memuat...</td></tr>
+                <tr><td colSpan={colSpan} className="border border-[var(--border)] px-3 py-6 text-center text-xs text-slate-400">Memuat...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={colSpan} className="border border-slate-300 px-3 py-6 text-center text-xs text-slate-400">Belum ada data bulan ini.</td></tr>
+                <tr><td colSpan={colSpan} className="border border-[var(--border)] px-3 py-6 text-center text-xs text-slate-400">Belum ada data bulan ini.</td></tr>
               ) : rows.map((r, i) => {
                 const real = parseRealisasi(r.realisasi_json);
                 let totA = 0, totC = 0;
@@ -1638,23 +1638,23 @@ function BoronganCmtView({ table, title, accent, month, paketList }: {
                 }
                 return (
                   <tr key={r.id}>
-                    <td className="border border-slate-300 px-2 py-1.5 text-center text-slate-500">{i + 1}</td>
-                    <td className="border border-slate-300 px-2 py-1.5 text-center whitespace-nowrap">{fmtDayShort(String(r.tanggal))}</td>
-                    <td className="border border-slate-300 px-2 py-1.5 font-medium">{String(r.nama_penjahit || '')}</td>
-                    <td className="border border-slate-300 px-2 py-1.5">{String(r.nama_wo || '') || <span className="text-slate-300">—</span>}</td>
+                    <td className="border border-[var(--border)] px-2 py-1.5 text-center text-slate-500">{i + 1}</td>
+                    <td className="border border-[var(--border)] px-2 py-1.5 text-center whitespace-nowrap">{fmtDayShort(String(r.tanggal))}</td>
+                    <td className="border border-[var(--border)] px-2 py-1.5 font-medium">{String(r.nama_penjahit || '')}</td>
+                    <td className="border border-[var(--border)] px-2 py-1.5">{String(r.nama_wo || '') || <span className="text-slate-300">—</span>}</td>
                     {paketList.map(p => {
                       const av = Number(real[`${p.kolom_prefix}_atasan`]) || 0;
                       const cv = Number(real[`${p.kolom_prefix}_celana`]) || 0;
                       return (
-                        <td key={p.id} className="border border-slate-300 px-2 py-1.5 text-center tabular-nums">
+                        <td key={p.id} className="border border-[var(--border)] px-2 py-1.5 text-center tabular-nums">
                           {av || cv ? `${av} / ${cv}` : <span className="text-slate-300">—</span>}
                         </td>
                       );
                     })}
-                    <td className="border border-slate-300 px-2 py-1.5 text-center font-bold tabular-nums text-emerald-700">{totA + totC}</td>
-                    <td className="border border-slate-300 px-2 py-1.5 text-center">
+                    <td className="border border-[var(--border)] px-2 py-1.5 text-center font-bold tabular-nums text-[var(--success)]">{totA + totC}</td>
+                    <td className="border border-[var(--border)] px-2 py-1.5 text-center">
                       <button onClick={() => remove(Number(r.id))} title="Hapus"
-                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:text-white hover:bg-rose-500 border border-rose-200 hover:border-rose-500 transition-colors">
+                        className="inline-flex items-center justify-center w-7 h-7 rounded-md text-rose-600 hover:text-white hover:bg-rose-500 border border-[var(--border)] hover:border-rose-500 transition-colors">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
                       </button>
                     </td>

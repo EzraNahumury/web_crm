@@ -25,7 +25,7 @@
 Grep seluruh `app/(protected)/**.tsx` untuk light surface nyata (bg-white non-alpha, pastel -50/-100/-200, hex terang, white table). Hasil: **cuma 7 file** punya light surface; sisanya (semua route #30-63 belum dicatat eksplisit, dll) **0 light surface = sudah dark**.
 - Sudah difix/ditangani: `orders/pembayaran-modal` (chrome dark, invoice paper sengaja putih), `produksi/page` (artwork frame sengaja putih), `crm-deadline-lock` (strip tanggal→token).
 - Sengaja light (benar): `setting` (knob toggle putih), `work-orders/[id]` (form WO cetak A4 hitam-putih).
-- **Butuh pass khusus** (spreadsheet color-coded gede, bukan swap cepat): `/line-jahit` (#36) & `/analisa/line-jahit` (#53).
+- Pass khusus SELESAI (spreadsheet color-coded): `/line-jahit` (#36) & `/analisa/line-jahit` (#53) → dark token via konversi regex boundary-safe (`\b` + lookahead), hue pastel jadi `-500/alpha` tint. Export data-driven (XLSX aoa + jsPDF autoTable) tak tersentuh.
 - Semua route lain yang masih "Pending" di tabel bawah = sudah dark by design (sweep 0 light); aman untuk status Review.
 
 ## Menu & submenu
@@ -66,7 +66,7 @@ Grep seluruh `app/(protected)/**.tsx` untuk light surface nyata (bg-white non-al
 | 33 | Progress Produksi | Progress Printing | `/progress/printing` | Pending | Pending | Pending | Pending |
 | 34 | Progress Produksi | Progress Press | `/progress/press` | Pending | Pending | Pending | Pending |
 | 35 | Progress Produksi | Progress Cutting | `/progress/cutting` | Pending | Pending | Pending | Pending |
-| 36 | Progress Produksi | Line Jahit | `/line-jahit` | Done | Spreadsheet color-coded putih — **butuh pass khusus** (hue per-paket dark-tint, editor + export) | — | **Blocked** (dedicated pass) |
+| 36 | Progress Produksi | Line Jahit | `/line-jahit` | Done | Spreadsheet editor → dark token (bg-white/pastel/slate→surface+hue-tint, border/text token, 88 light line). Export XLSX/PDF data-driven, tak terdampak | Done EXIT=0 | **Completed** |
 | 37 | Progress Produksi | Progress Steam | `/progress/steam` | Pending | Pending | Pending | Pending |
 | 38 | Progress Produksi | Progress Materi Finishing | `/progress/materi-finishing` | Pending | Pending | Pending | Pending |
 | 39 | Progress Produksi | Progress Finishing | `/progress/finishing` | Pending | Pending | Pending | Pending |
@@ -83,7 +83,7 @@ Grep seluruh `app/(protected)/**.tsx` untuk light surface nyata (bg-white non-al
 | 50 | Analisa | Grafik | `/analisa/grafik` | Pending | Pending | Pending | Pending |
 | 51 | Analisa | Grafik CS | `/analisa/grafik-cs` | Pending | Pending | Pending | Pending |
 | 52 | Analisa | Grafik Leads | `/analisa/grafik-leads` | Pending | Pending | Pending | Pending |
-| 53 | Analisa | Line Jahit | `/analisa/line-jahit` | Done | Spreadsheet color-coded putih (read-only) — **butuh pass khusus** sama seperti #36 | — | **Blocked** (dedicated pass) |
+| 53 | Analisa | Line Jahit | `/analisa/line-jahit` | Done | Spreadsheet read-only → dark token (hue per-paket jadi -500/tint, PALETTE+header+foot+gaji). Export tak terdampak | Done EXIT=0 | **Completed** |
 | 54 | Analisa | Progress Produksi | `/analisa/progress-produksi` | Pending | Pending | Pending | Pending |
 | 55 | Analisa | Analisa CS | `/analisa/analisa-cs` | Pending | Pending | Pending | Pending |
 | 56 | Analisa | Lap. Printing & Press | `/progress/pic-erick` | Pending | Pending | Pending | Pending |
