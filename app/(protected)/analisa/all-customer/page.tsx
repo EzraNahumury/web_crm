@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import { dbGet, dbCreate, dbUpdate } from '@/lib/api-db';
+import { useToast } from '@/lib/toast';
 
 type Row = {
   key: string;
@@ -16,14 +18,28 @@ type Row = {
   sumber: string;
 };
 
+type Followup = {
+  id: number;
+  phone: string;
+  customer_nama: string | null;
+  last_followup_at: string | null;
+  next_followup_at: string | null;
+  note: string | null;
+  fu_count: number | null;
+};
+
 const rupiah = (v: number) => `Rp ${Number(v || 0).toLocaleString('id-ID')}`;
-const fmtDate = (d: string) => {
+const fmtDate = (d: string | null) => {
   if (!d) return '—';
-  const [y, m, dd] = d.slice(0, 10).split('-');
-  if (!y || !m || !dd) return d;
+  const [y, m, dd] = String(d).slice(0, 10).split('-');
+  if (!y || !m || !dd) return String(d);
   const B = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   return `${Number(dd)} ${B[Number(m) - 1]} ${y}`;
 };
+function todayISO(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 // Avatar — warna solid, dipilih deterministik dari nama.
 const AVATAR_COLORS = ['#0EA5A4', '#3B82F6', '#10B981', '#F97316', '#8B5CF6', '#F43F5E', '#F59E0B', '#06B6D4', '#EC4899', '#6366F1'];
@@ -39,12 +55,52 @@ function initials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-// Normalisasi no HP → link wa.me (0 depan → 62).
+// Normalisasi no HP → format internasional (62xxxx) utk wa.me + key follow-up.
+function normPhone(phone: string): string {
+  const d = (phone || '').replace(/[^0-9]/g, '');
+  if (!d) return '';
+  if (d.startsWith('0')) return `62${d.slice(1)}`;
+  if (d.startsWith('62')) return d;
+  if (d.startsWith('8')) return `62${d}`;
+  return d;
+}
 function waLink(phone: string): string {
-  const digits = phone.replace(/[^0-9]/g, '');
-  if (!digits) return '';
-  const intl = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
-  return `https://wa.me/${intl}`;
+  const p = normPhone(phone);
+  return p ? `https://wa.me/${p}` : '';
+}
+function waTextLink(phone: string, text: string): string {
+  const p = normPhone(phone);
+  return p ? `https://wa.me/${p}?text=${encodeURIComponent(text)}` : '';
+}
+// Ganti token {nama}/{kota} di template dengan data customer.
+function applyTemplate(tpl: string, row: { customer_nama: string; customer_kabupaten: string }): string {
+  return (tpl || '')
+    .replace(/\{nama\}/gi, row.customer_nama || '')
+    .replace(/\{kota\}/gi, row.customer_kabupaten || '')
+    .replace(/\{kab\}/gi, row.customer_kabupaten || '');
+}
+function isDue(fu: Followup | undefined): boolean {
+  if (!fu || !fu.next_followup_at) return false;
+  return String(fu.next_followup_at).slice(0, 10) <= todayISO();
+}
+
+// Upsert 1 baris follow-up per nomor (UNIQUE phone). Dipanggil saat broadcast
+// ditandai terkirim → catat tanggal hari ini + jadwal follow-up berikutnya.
+async function upsertFollowup(row: Row, nextDate: string, note: string) {
+  const phone = normPhone(row.customer_phone);
+  if (!phone) return;
+  const existing = await dbGet<Followup>('customer_followup', undefined, { phone });
+  const payload = {
+    customer_nama: row.customer_nama || '',
+    last_followup_at: todayISO(),
+    next_followup_at: nextDate || null,
+    note: (note || '').slice(0, 1000),
+  };
+  if (existing.length) {
+    await dbUpdate('customer_followup', existing[0].id, { ...payload, fu_count: (Number(existing[0].fu_count) || 0) + 1 });
+  } else {
+    await dbCreate('customer_followup', { phone, ...payload, fu_count: 1 });
+  }
 }
 
 // Label + kelas badge (design token soft tint) status order terakhir.
@@ -67,17 +123,22 @@ function statusBadge(status: string): { label: string; cls: string; dot: string 
 }
 
 const PAGE_SIZES = [10, 25, 50, 100];
+const DEFAULT_TEMPLATE = 'Halo {nama}, terima kasih sudah mempercayakan order ke AYRES 🙏\nApakah ada rencana order lagi? Kami siap bantu desain & produksinya. Balas pesan ini ya 😊';
 
 export default function AllCustomerPage() {
   const [rows, setRows] = useState<Row[]>([]);
+  const [followups, setFollowups] = useState<Followup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [kab, setKab] = useState('');
   const [sumber, setSumber] = useState('');
+  const [dueOnly, setDueOnly] = useState(false);
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [downloading, setDownloading] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showBroadcast, setShowBroadcast] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,11 +160,27 @@ export default function AllCustomerPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const loadFollowups = async () => {
+    try { setFollowups(await dbGet<Followup>('customer_followup')); } catch { /* tabel belum ada / abaikan */ }
+  };
+  useEffect(() => { loadFollowups(); }, []);
+
+  const fuByPhone = useMemo(() => {
+    const m = new Map<string, Followup>();
+    for (const f of followups) { const p = normPhone(f.phone || ''); if (p) m.set(p, f); }
+    return m;
+  }, [followups]);
+
   const kabOptions = useMemo(() => {
     const set = new Set<string>();
     for (const r of rows) if (r.customer_kabupaten) set.add(r.customer_kabupaten);
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [rows]);
+
+  const dueCount = useMemo(
+    () => rows.reduce((n, r) => n + (isDue(fuByPhone.get(normPhone(r.customer_phone))) ? 1 : 0), 0),
+    [rows, fuByPhone]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -111,6 +188,7 @@ export default function AllCustomerPage() {
       if (kab && r.customer_kabupaten !== kab) return false;
       if (sumber === 'Langsung' && r.sumber !== 'Langsung') return false;
       if (sumber === 'Reseller' && !r.sumber.startsWith('Reseller')) return false;
+      if (dueOnly && !isDue(fuByPhone.get(normPhone(r.customer_phone)))) return false;
       if (!q) return true;
       return (
         r.customer_nama.toLowerCase().includes(q)
@@ -120,13 +198,27 @@ export default function AllCustomerPage() {
         || r.sumber.toLowerCase().includes(q)
       );
     });
-  }, [rows, search, kab, sumber]);
+  }, [rows, search, kab, sumber, dueOnly, fuByPhone]);
 
-  useEffect(() => { setPage(1); }, [search, kab, sumber, pageSize]);
+  useEffect(() => { setPage(1); }, [search, kab, sumber, dueOnly, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  // Selection (lintas halaman, by row.key).
+  const toggleRow = (key: string) => setSelected(p => { const n = new Set(p); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const allFilteredSelected = filtered.length > 0 && filtered.every(r => selected.has(r.key));
+  const someFilteredSelected = filtered.some(r => selected.has(r.key)) && !allFilteredSelected;
+  const toggleAllFiltered = () => setSelected(p => {
+    const n = new Set(p);
+    if (filtered.every(r => n.has(r.key))) { for (const r of filtered) n.delete(r.key); }
+    else { for (const r of filtered) n.add(r.key); }
+    return n;
+  });
+  const clearSel = () => setSelected(new Set());
+  const selectedRows = useMemo(() => rows.filter(r => selected.has(r.key)), [rows, selected]);
+  const selectedWithPhone = useMemo(() => selectedRows.filter(r => normPhone(r.customer_phone)), [selectedRows]);
 
   async function handleDownload() {
     if (filtered.length === 0) return;
@@ -135,12 +227,15 @@ export default function AllCustomerPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const XLSX = (await import('xlsx-js-style')).default as any;
       const sheetData: (string | number)[][] = [];
-      sheetData.push(['Nama Customer', 'Kabupaten/Kota', 'Provinsi', 'No HP', 'Terakhir Order', 'Status Terakhir', 'Nominal Transaksi', 'Jumlah Transaksi', 'Sumber']);
+      sheetData.push(['Nama Customer', 'Kabupaten/Kota', 'Provinsi', 'No HP', 'Terakhir Order', 'Status Terakhir', 'Nominal Transaksi', 'Jumlah Transaksi', 'Sumber', 'Follow-up Terakhir', 'Jadwal Follow-up']);
       for (const r of filtered) {
+        const fu = fuByPhone.get(normPhone(r.customer_phone));
         sheetData.push([
           r.customer_nama, r.customer_kabupaten, r.customer_provinsi, r.customer_phone,
           r.last_order_date, statusBadge(r.last_order_status).label,
           r.total_nominal, r.jumlah_transaksi, r.sumber,
+          fu?.last_followup_at ? String(fu.last_followup_at).slice(0, 10) : '',
+          fu?.next_followup_at ? String(fu.next_followup_at).slice(0, 10) : '',
         ]);
       }
       const ws = XLSX.utils.aoa_to_sheet(sheetData);
@@ -149,7 +244,7 @@ export default function AllCustomerPage() {
         const addr = XLSX.utils.encode_cell({ r: 0, c });
         if (ws[addr]) ws[addr].s = headerStyle;
       }
-      ws['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 24 }];
+      ws['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 24 }, { wch: 16 }, { wch: 16 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'All Customer');
       XLSX.writeFile(wb, `all-customer-${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -162,6 +257,7 @@ export default function AllCustomerPage() {
   }
 
   const totalNominalAll = useMemo(() => filtered.reduce((s, r) => s + r.total_nominal, 0), [filtered]);
+  const COLS = 9;
 
   return (
     <div className="min-h-[70vh]">
@@ -206,18 +302,55 @@ export default function AllCustomerPage() {
 
       {error && <div className="rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/30 p-4 text-sm text-[var(--danger)] mb-4">{error}</div>}
 
+      {/* Controls bar: filter jatuh tempo + aksi broadcast */}
+      <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+        <button
+          onClick={() => setDueOnly(v => !v)}
+          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+            dueOnly ? 'bg-[var(--warning-soft)] text-[var(--warning)] border-[var(--warning)]/40' : 'bg-[var(--surface-inset)] text-[var(--text-muted)] border-[var(--border)] hover:text-[var(--text)]'
+          }`}
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+          Jatuh tempo follow-up
+          <span className={`ml-0.5 px-1.5 rounded-full ${dueOnly ? 'bg-[var(--warning)]/20' : 'bg-[var(--hover)]'}`}>{dueCount}</span>
+        </button>
+
+        {selected.size > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-[var(--text-muted)]">{selected.size} dipilih{selectedWithPhone.length !== selected.size ? ` · ${selectedWithPhone.length} ada no WA` : ''}</span>
+            <button onClick={clearSel} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] px-2 py-1.5 rounded-lg hover:bg-[var(--hover)]">Bersihkan</button>
+            <button
+              onClick={() => setShowBroadcast(true)}
+              disabled={selectedWithPhone.length === 0}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--success)] hover:brightness-110 disabled:opacity-40 text-white text-xs font-semibold transition-all"
+            >
+              <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 001.51 5.26l-.999 3.648 3.979-1.207z" /></svg>
+              Broadcast WA ({selectedWithPhone.length})
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* Table card */}
       <div className="rounded-xl bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm" style={{ minWidth: 980 }}>
+          <table className="w-full text-sm" style={{ minWidth: 1140 }}>
             <thead>
               <tr className="border-b border-[var(--border)]">
+                <th className="bg-[var(--surface-2)] w-10 px-3 py-3 text-center">
+                  <input type="checkbox" aria-label="Pilih semua"
+                    checked={allFilteredSelected}
+                    ref={el => { if (el) el.indeterminate = someFilteredSelected; }}
+                    onChange={toggleAllFiltered}
+                    className="w-4 h-4 accent-[var(--accent)] cursor-pointer align-middle" />
+                </th>
                 <Th>Nama</Th>
                 <Th>Kab/Kota</Th>
                 <Th>Terakhir Order</Th>
                 <Th align="right">Nominal Transaksi</Th>
                 <Th align="center">Jumlah Transaksi</Th>
                 <Th>Sumber</Th>
+                <Th>Follow-up</Th>
                 <Th>WhatsApp</Th>
               </tr>
             </thead>
@@ -225,24 +358,32 @@ export default function AllCustomerPage() {
               {loading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-b border-[var(--border-soft)]">
-                    <td colSpan={7} className="px-4 py-4"><div className="h-6 bg-[var(--hover)] rounded animate-pulse" /></td>
+                    <td colSpan={COLS} className="px-4 py-4"><div className="h-6 bg-[var(--hover)] rounded animate-pulse" /></td>
                   </tr>
                 ))
               ) : pageRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 text-center">
+                  <td colSpan={COLS} className="py-16 text-center">
                     <svg className="w-12 h-12 mx-auto text-[var(--text-subtle)] mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
                     </svg>
-                    <p className="text-sm text-[var(--text-subtle)]">{search || kab || sumber ? 'Tidak ada hasil untuk filter ini.' : 'Belum ada data customer.'}</p>
+                    <p className="text-sm text-[var(--text-subtle)]">{search || kab || sumber || dueOnly ? 'Tidak ada hasil untuk filter ini.' : 'Belum ada data customer.'}</p>
                   </td>
                 </tr>
               ) : (
                 pageRows.map(row => {
                   const badge = statusBadge(row.last_order_status);
                   const wa = waLink(row.customer_phone);
+                  const fu = fuByPhone.get(normPhone(row.customer_phone));
+                  const due = isDue(fu);
+                  const checked = selected.has(row.key);
                   return (
-                    <tr key={row.key} className="border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors">
+                    <tr key={row.key} className={`border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors ${checked ? 'bg-[var(--accent-soft)]' : ''}`}>
+                      {/* Checkbox */}
+                      <td className="px-3 py-3 text-center">
+                        <input type="checkbox" aria-label={`Pilih ${row.customer_nama}`} checked={checked} onChange={() => toggleRow(row.key)}
+                          className="w-4 h-4 accent-[var(--accent)] cursor-pointer align-middle" />
+                      </td>
                       {/* Nama + avatar */}
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -279,6 +420,17 @@ export default function AllCustomerPage() {
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium">{row.sumber}</span>
                         )}
                       </td>
+                      {/* Follow-up */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {fu ? (
+                          <div className="text-xs leading-tight">
+                            <div className="text-[var(--text-muted)]">Terakhir: <span className="text-[var(--text)]">{fmtDate(fu.last_followup_at)}</span>{fu.fu_count ? <span className="text-[var(--text-subtle)]"> ·{fu.fu_count}×</span> : null}</div>
+                            <div className={due ? 'text-[var(--warning)] font-semibold' : 'text-[var(--text-subtle)]'}>
+                              Berikutnya: {fu.next_followup_at ? fmtDate(fu.next_followup_at) : '—'}{due ? ' ⏰' : ''}
+                            </div>
+                          </div>
+                        ) : <span className="text-[var(--text-subtle)] text-xs">Belum pernah</span>}
+                      </td>
                       {/* WhatsApp */}
                       <td className="px-4 py-3 whitespace-nowrap">
                         {wa ? (
@@ -314,6 +466,164 @@ export default function AllCustomerPage() {
                     : <PageBtn key={p} active={p === safePage} onClick={() => setPage(p as number)}>{p}</PageBtn>
                 )}
                 <PageBtn disabled={safePage >= totalPages} onClick={() => setPage(p => Math.min(totalPages, p + 1))}>›</PageBtn>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {showBroadcast && (
+        <BroadcastModal
+          recipients={selectedWithPhone}
+          onClose={() => setShowBroadcast(false)}
+          onDone={async () => { setShowBroadcast(false); clearSel(); await loadFollowups(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Broadcast WA — compose template lalu kirim satu-per-satu via wa.me.
+// wa.me = buka WhatsApp dengan teks sudah terisi (nama auto). User tap Send
+// manual. Lampiran gambar TIDAK didukung wa.me (butuh gateway WA). Tiap nomor
+// yang ditandai terkirim → dicatat follow-up + tanggal follow-up berikutnya.
+// ─────────────────────────────────────────────────────────────────────────────
+function BroadcastModal({ recipients, onClose, onDone }: {
+  recipients: Row[]; onClose: () => void; onDone: () => void;
+}) {
+  const toast = useToast();
+  const [tpl, setTpl] = useState(DEFAULT_TEMPLATE);
+  const [phase, setPhase] = useState<'compose' | 'send'>('compose');
+  const [idx, setIdx] = useState(0);
+  const [nextDate, setNextDate] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [sentCount, setSentCount] = useState(0);
+
+  const total = recipients.length;
+  const current = recipients[idx];
+  const preview = current ? applyTemplate(tpl, current) : '';
+
+  function openWA() {
+    if (!current) return;
+    const link = waTextLink(current.customer_phone, applyTemplate(tpl, current));
+    if (link) window.open(link, '_blank', 'noopener,noreferrer');
+  }
+  function advance() {
+    if (idx + 1 >= total) { finish(); return; }
+    setIdx(i => i + 1);
+    setNextDate('');
+  }
+  function finish() {
+    toast.success('Broadcast selesai', `${sentCount} customer ditandai follow-up.`);
+    onDone();
+  }
+  async function markSentNext() {
+    if (!current) return;
+    setSaving(true);
+    try {
+      await upsertFollowup(current, nextDate, applyTemplate(tpl, current));
+      setSentCount(c => c + 1);
+      advance();
+    } catch (e) {
+      toast.error('Gagal catat follow-up', String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[100] grid place-items-center p-4">
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="relative w-full max-w-lg rounded-2xl bg-[var(--surface-1)] border border-[var(--border)] shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)] bg-[var(--surface-2)]">
+          <div className="flex items-center gap-2">
+            <svg className="w-5 h-5 text-[var(--success)]" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 001.51 5.26l-.999 3.648 3.979-1.207z" /></svg>
+            <span className="text-sm font-bold text-[var(--text)]">Broadcast WhatsApp · {total} customer</span>
+          </div>
+          <button onClick={onClose} className="text-[var(--text-muted)] hover:text-[var(--text)] p-1 rounded hover:bg-[var(--hover)]">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+
+        {phase === 'compose' ? (
+          <div className="p-5 space-y-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-[var(--text-subtle)] uppercase tracking-wider mb-1">Pesan</label>
+              <textarea value={tpl} onChange={e => setTpl(e.target.value)} rows={6}
+                className="w-full rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)] resize-y" />
+              <p className="text-[11px] text-[var(--text-subtle)] mt-1">
+                Token: <code className="text-[var(--accent)]">{'{nama}'}</code> (nama customer), <code className="text-[var(--accent)]">{'{kota}'}</code> (kab/kota) — otomatis diganti per customer.
+              </p>
+            </div>
+            {current && (
+              <div className="rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] p-3">
+                <p className="text-[11px] text-[var(--text-subtle)] mb-1">Contoh untuk <strong className="text-[var(--text)]">{current.customer_nama}</strong>:</p>
+                <p className="text-sm text-[var(--text)] whitespace-pre-wrap">{preview}</p>
+              </div>
+            )}
+            <div className="rounded-lg bg-[var(--warning-soft)] border border-[var(--warning)]/30 p-2.5 text-[11px] text-[var(--warning)]">
+              Mode wa.me: WhatsApp dibuka per nomor dgn teks sudah terisi, kamu tap <strong>Kirim</strong> manual. Lampiran gambar belum didukung (perlu gateway WA).
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hover)]">Batal</button>
+              <button onClick={() => { setPhase('send'); setIdx(0); }} disabled={total === 0 || !tpl.trim()}
+                className="px-4 py-2 rounded-lg bg-[var(--success)] hover:brightness-110 disabled:opacity-40 text-white text-sm font-semibold">
+                Mulai kirim ({total})
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="p-5 space-y-3">
+            {/* Progress */}
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+              <span>Customer {Math.min(idx + 1, total)} dari {total}</span>
+              <span>{sentCount} terkirim</span>
+            </div>
+            <div className="h-1.5 rounded-full bg-[var(--hover)] overflow-hidden">
+              <div className="h-full bg-[var(--success)] transition-all" style={{ width: `${total ? (idx / total) * 100 : 0}%` }} />
+            </div>
+
+            {current ? (
+              <>
+                <div className="rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <div className="w-8 h-8 rounded-full grid place-items-center text-white text-[11px] font-bold shrink-0" style={{ background: avatarColor(current.customer_nama || '?') }}>
+                      {initials(current.customer_nama || '?')}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[var(--text)] truncate text-sm">{current.customer_nama}</div>
+                      <div className="text-[11px] text-[var(--text-subtle)]">{current.customer_phone}</div>
+                    </div>
+                  </div>
+                  <p className="text-sm text-[var(--text)] whitespace-pre-wrap max-h-32 overflow-y-auto">{preview}</p>
+                </div>
+
+                <button onClick={openWA}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[var(--success)] hover:brightness-110 text-white text-sm font-semibold">
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 001.51 5.26l-.999 3.648 3.979-1.207z" /></svg>
+                  Buka WhatsApp
+                </button>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--text-subtle)] uppercase tracking-wider mb-1">Jadwal follow-up berikutnya (opsional)</label>
+                  <input type="date" value={nextDate} onChange={e => setNextDate(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] px-3 py-2 text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)] date-input" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button onClick={advance} disabled={saving} className="px-3 py-2 rounded-lg text-sm text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--hover)]">Lewati</button>
+                  <button onClick={markSentNext} disabled={saving}
+                    className="px-4 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 disabled:opacity-40 text-white text-sm font-semibold">
+                    {saving ? 'Menyimpan…' : (idx + 1 >= total ? 'Tandai terkirim & selesai' : 'Tandai terkirim & lanjut')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="py-8 text-center">
+                <p className="text-sm text-[var(--text-muted)]">Semua customer selesai diproses.</p>
+                <button onClick={finish} className="mt-3 px-4 py-2 rounded-lg bg-[var(--accent)] text-white text-sm font-semibold">Selesai</button>
               </div>
             )}
           </div>

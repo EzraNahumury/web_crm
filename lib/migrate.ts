@@ -2336,6 +2336,29 @@ const MIGRATIONS: Migration[] = [
       "ALTER TABLE `ppic_batch_item` ADD COLUMN `tgl_finishing_end` DATE NULL AFTER `tgl_finishing`",
     ],
   },
+  {
+    // Follow-up customer (Kontak Customer / all-customer). Dicatat tiap kali
+    // customer di-broadcast/di-follow-up supaya bisa dijadwalkan follow-up
+    // berikutnya. Keyed by nomor WA ter-normalisasi (62xxxx) — UNIQUE, jadi
+    // upsert (1 baris per nomor). Tidak menyentuh tabel orders/customers.
+    name: '115_customer_followup',
+    up: [
+      "CREATE TABLE IF NOT EXISTS `customer_followup` (" +
+        "`id` INT UNSIGNED NOT NULL AUTO_INCREMENT," +
+        "`phone` VARCHAR(32) NOT NULL," +
+        "`customer_nama` VARCHAR(255) NULL," +
+        "`last_followup_at` DATE NULL," +
+        "`next_followup_at` DATE NULL," +
+        "`note` TEXT NULL," +
+        "`fu_count` INT NOT NULL DEFAULT 0," +
+        "`created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP," +
+        "`updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP," +
+        "PRIMARY KEY (`id`)," +
+        "UNIQUE KEY `uniq_fu_phone` (`phone`)," +
+        "KEY `idx_fu_next` (`next_followup_at`)" +
+      ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {
