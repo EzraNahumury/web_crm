@@ -2359,6 +2359,15 @@ const MIGRATIONS: Migration[] = [
       ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci",
     ],
   },
+  {
+    // Label prospek customer (cold/warm/hot) — nempel per nomor WA
+    // (customer_followup di-keyed by phone), jadi sinkron di CS Selling &
+    // All Customer. Idempotent (Duplicate column = benign).
+    name: '116_customer_followup_temperatur',
+    up: [
+      "ALTER TABLE `customer_followup` ADD COLUMN `temperatur` VARCHAR(10) NULL AFTER `customer_nama`",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {

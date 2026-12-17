@@ -222,6 +222,8 @@ const ADMIN_NAV: SideNavItem[] = [
     label: 'Reseller',
     icon: <svg className={ICON_CLS} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" /></svg>,
     children: [
+      { href: '/analisa/baru-dp-design', label: 'Baru DP Design' },
+      { href: '/analisa/sudah-dp-produksi', label: 'Sudah DP Produksi' },
       { href: '/analisa/all-customer', label: 'All Customer' },
       { href: '/analisa/data-reseller', label: 'Data Reseller' },
       { href: '/analisa/reseller-order', label: 'Order per Reseller' },
@@ -288,8 +290,8 @@ const MENU_HREF_MAP: Record<string, string[]> = {
   // Reseller hrefs juga dipetakan di bawah 'Analisa' supaya menu Reseller
   // tetap tampil untuk akun yang cookie session-nya belum punya key
   // 'Reseller' (sebelum login ulang) — asalkan punya akses 'Analisa'.
-  'Analisa': ['/analisa/grafik', '/analisa/grafik-cs', '/analisa/grafik-leads', '/analisa/line-jahit', '/analisa/progress-produksi', '/analisa/progress-printing', '/analisa/progress-press', '/analisa/progress-cutting', '/analisa/progress-steam', '/analisa/progress-finishing', '/analisa/progress-shipment', '/analisa/analisa-cs', '/progress/pic-erick', '/progress/pic-amboss', '/progress/pic-intan', '/progress/pic-vina', '/analisa/all-customer', '/analisa/data-reseller', '/analisa/reseller-order', '/analisa/grafik-reseller'],
-  'Reseller': ['/analisa/all-customer', '/analisa/data-reseller', '/analisa/reseller-order', '/analisa/grafik-reseller'],
+  'Analisa': ['/analisa/grafik', '/analisa/grafik-cs', '/analisa/grafik-leads', '/analisa/line-jahit', '/analisa/progress-produksi', '/analisa/progress-printing', '/analisa/progress-press', '/analisa/progress-cutting', '/analisa/progress-steam', '/analisa/progress-finishing', '/analisa/progress-shipment', '/analisa/analisa-cs', '/progress/pic-erick', '/progress/pic-amboss', '/progress/pic-intan', '/progress/pic-vina', '/analisa/baru-dp-design', '/analisa/sudah-dp-produksi', '/analisa/all-customer', '/analisa/data-reseller', '/analisa/reseller-order', '/analisa/grafik-reseller'],
+  'Reseller': ['/analisa/baru-dp-design', '/analisa/sudah-dp-produksi', '/analisa/all-customer', '/analisa/data-reseller', '/analisa/reseller-order', '/analisa/grafik-reseller'],
   // Key granular per-halaman — dipakai untuk akun PIC yang hanya boleh
   // melihat analisa/grafik proses yang dia pegang (bukan seluruh menu
   // Analisa). Butuh filter per-child di sidebar (lihat visibleChildren).

@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { dbGet, dbCreate, dbUpdate } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
+import ProspekSelect from '@/components/ProspekSelect';
+import { TEMP_META, type Temperatur } from '@/lib/customer-tag';
 
 type Row = {
   key: string;
@@ -22,6 +24,7 @@ type Followup = {
   id: number;
   phone: string;
   customer_nama: string | null;
+  temperatur: Temperatur | null;
   last_followup_at: string | null;
   next_followup_at: string | null;
   note: string | null;
@@ -133,6 +136,7 @@ export default function AllCustomerPage() {
   const [search, setSearch] = useState('');
   const [kab, setKab] = useState('');
   const [sumber, setSumber] = useState('');
+  const [tempFilter, setTempFilter] = useState('');
   const [dueOnly, setDueOnly] = useState(false);
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
@@ -188,6 +192,7 @@ export default function AllCustomerPage() {
       if (kab && r.customer_kabupaten !== kab) return false;
       if (sumber === 'Langsung' && r.sumber !== 'Langsung') return false;
       if (sumber === 'Reseller' && !r.sumber.startsWith('Reseller')) return false;
+      if (tempFilter && (fuByPhone.get(normPhone(r.customer_phone))?.temperatur || '') !== tempFilter) return false;
       if (dueOnly && !isDue(fuByPhone.get(normPhone(r.customer_phone)))) return false;
       if (!q) return true;
       return (
@@ -198,9 +203,9 @@ export default function AllCustomerPage() {
         || r.sumber.toLowerCase().includes(q)
       );
     });
-  }, [rows, search, kab, sumber, dueOnly, fuByPhone]);
+  }, [rows, search, kab, sumber, tempFilter, dueOnly, fuByPhone]);
 
-  useEffect(() => { setPage(1); }, [search, kab, sumber, dueOnly, pageSize]);
+  useEffect(() => { setPage(1); }, [search, kab, sumber, tempFilter, dueOnly, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -227,11 +232,12 @@ export default function AllCustomerPage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const XLSX = (await import('xlsx-js-style')).default as any;
       const sheetData: (string | number)[][] = [];
-      sheetData.push(['Nama Customer', 'Kabupaten/Kota', 'Provinsi', 'No HP', 'Terakhir Order', 'Status Terakhir', 'Nominal Transaksi', 'Jumlah Transaksi', 'Sumber', 'Follow-up Terakhir', 'Jadwal Follow-up']);
+      sheetData.push(['Nama Customer', 'Kabupaten/Kota', 'Provinsi', 'No HP', 'Prospek', 'Terakhir Order', 'Status Terakhir', 'Nominal Transaksi', 'Jumlah Transaksi', 'Sumber', 'Follow-up Terakhir', 'Jadwal Follow-up']);
       for (const r of filtered) {
         const fu = fuByPhone.get(normPhone(r.customer_phone));
+        const temp = fu?.temperatur ? (TEMP_META[fu.temperatur as 'cold' | 'warm' | 'hot']?.label || '') : '';
         sheetData.push([
-          r.customer_nama, r.customer_kabupaten, r.customer_provinsi, r.customer_phone,
+          r.customer_nama, r.customer_kabupaten, r.customer_provinsi, r.customer_phone, temp,
           r.last_order_date, statusBadge(r.last_order_status).label,
           r.total_nominal, r.jumlah_transaksi, r.sumber,
           fu?.last_followup_at ? String(fu.last_followup_at).slice(0, 10) : '',
@@ -244,7 +250,7 @@ export default function AllCustomerPage() {
         const addr = XLSX.utils.encode_cell({ r: 0, c });
         if (ws[addr]) ws[addr].s = headerStyle;
       }
-      ws['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 24 }, { wch: 16 }, { wch: 16 }];
+      ws['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 16 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 14 }, { wch: 24 }, { wch: 16 }, { wch: 16 }];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'All Customer');
       XLSX.writeFile(wb, `all-customer-${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -257,7 +263,7 @@ export default function AllCustomerPage() {
   }
 
   const totalNominalAll = useMemo(() => filtered.reduce((s, r) => s + r.total_nominal, 0), [filtered]);
-  const COLS = 9;
+  const COLS = 10;
 
   return (
     <div className="min-h-[70vh]">
@@ -282,9 +288,10 @@ export default function AllCustomerPage() {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
         <Select label="Kab/Kota" value={kab} onChange={setKab} options={[{ v: '', l: 'Semua kab/kota' }, ...kabOptions.map(k => ({ v: k, l: k }))]} />
         <Select label="Sumber" value={sumber} onChange={setSumber} options={[{ v: '', l: 'Semua sumber' }, { v: 'Langsung', l: 'Langsung' }, { v: 'Reseller', l: 'Reseller' }]} />
+        <Select label="Prospek" value={tempFilter} onChange={setTempFilter} options={[{ v: '', l: 'Semua prospek' }, { v: 'cold', l: 'Cold' }, { v: 'warm', l: 'Warm' }, { v: 'hot', l: 'Hot' }]} />
         <div>
           <label className="block text-[11px] font-semibold text-[var(--text-subtle)] uppercase tracking-wider mb-1">Cari</label>
           <div className="relative">
@@ -350,6 +357,7 @@ export default function AllCustomerPage() {
                 <Th align="right">Nominal Transaksi</Th>
                 <Th align="center">Jumlah Transaksi</Th>
                 <Th>Sumber</Th>
+                <Th>Prospek</Th>
                 <Th>Follow-up</Th>
                 <Th>WhatsApp</Th>
               </tr>
@@ -419,6 +427,15 @@ export default function AllCustomerPage() {
                         ) : (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium">{row.sumber}</span>
                         )}
+                      </td>
+                      {/* Prospek (cold/warm/hot) — sinkron dgn CS Selling via nomor WA */}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <ProspekSelect
+                          value={(fu?.temperatur || '') as Temperatur}
+                          phone={row.customer_phone}
+                          nama={row.customer_nama}
+                          onChanged={loadFollowups}
+                        />
                       </td>
                       {/* Follow-up */}
                       <td className="px-4 py-3 whitespace-nowrap">

@@ -5,6 +5,8 @@ import { invalidateCache } from '@/lib/cache';
 import { useToast } from '@/lib/toast';
 import { Pagination, paginate } from '@/lib/pagination';
 import { fetchWilayah, type Wilayah, type WilayahLevel } from '@/lib/wilayah';
+import ProspekSelect from '@/components/ProspekSelect';
+import { normPhone, type Temperatur } from '@/lib/customer-tag';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -977,6 +979,9 @@ export default function CsSellingPage() {
   // Reseller list dari DB terpisah — fetch di page-level, teruskan
   // ke drawer supaya bisa merge di customer dropdown.
   const [resellers, setResellers] = useState<Row[]>([]);
+  // Label prospek (cold/warm/hot) per nomor WA — dari customer_followup,
+  // sinkron dgn All Customer.
+  const [tags, setTags] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -991,11 +996,12 @@ export default function CsSellingPage() {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [o, p, l, c] = await Promise.all([
+      const [o, p, l, c, t] = await Promise.all([
         dbGet('orders'),
         dbGet('order_payments').catch(() => []),
         dbGet('leads').catch(() => []),
         dbGet('customers').catch(() => []),
+        dbGet('customer_followup').catch(() => []),
       ]);
       // Peek at how many SELLING rows the DB actually returned — helpful
       // when the count in the UI looks off after a save.
@@ -1005,6 +1011,7 @@ export default function CsSellingPage() {
       setPayments(p);
       setLeads(l);
       setCustomers(c);
+      setTags(t);
       // Fetch reseller list — swallow error kalau env belum diset atau
       // DB reseller down, biar drawer tetap jalan tanpa reseller.
       try {
@@ -1126,6 +1133,18 @@ export default function CsSellingPage() {
     return m;
   }, [leads]);
 
+  // Label prospek per nomor WA (62xxxx). Sinkron dgn All Customer.
+  const tagByPhone = useMemo(() => {
+    const m = new Map<string, Row>();
+    for (const t of tags) { const p = normPhone(String(t.phone || '')); if (p) m.set(p, t); }
+    return m;
+  }, [tags]);
+
+  // Reload label saja (tanpa setLoading → tak ada flash) setelah ubah dropdown.
+  const reloadTags = useCallback(async () => {
+    try { setTags(await dbGet('customer_followup')); } catch { /* abaikan */ }
+  }, []);
+
   // All rows here are SELLING by construction — the filter above drops
   // anything else, so we just use rows.length for the single stat card.
 
@@ -1220,6 +1239,7 @@ export default function CsSellingPage() {
                 <th className="text-left px-4 py-3.5">Customer</th>
                 <th className="text-left px-4 py-3.5">Leads</th>
                 <th className="text-left px-4 py-3.5">No HP</th>
+                <th className="text-left px-4 py-3.5">Prospek</th>
                 <th className="text-right px-4 py-3.5">DP Desain</th>
                 <th className="text-center px-4 py-3.5">Bukti TF</th>
                 <th className="text-left px-4 py-3.5">Tgl Order</th>
@@ -1229,14 +1249,14 @@ export default function CsSellingPage() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} className="px-4 py-16 text-center">
+                <tr><td colSpan={11} className="px-4 py-16 text-center">
                   <div className="flex flex-col items-center gap-3">
                     <div className="w-10 h-10 rounded-full border-2 border-blue-500/20 border-t-blue-400 animate-spin" />
                     <span className="text-sm text-slate-500">Memuat data order...</span>
                   </div>
                 </td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={10} className="px-4 py-16 text-center">
+                <tr><td colSpan={11} className="px-4 py-16 text-center">
                   <div className="flex flex-col items-center gap-3">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-fuchsia-500/15 to-transparent border border-fuchsia-500/20 grid place-items-center">
                       <svg className="w-6 h-6 text-fuchsia-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
@@ -1276,6 +1296,14 @@ export default function CsSellingPage() {
                     </td>
                     <td className="px-4 py-3.5 text-sm text-slate-300">{leadById[Number(o.lead_id)] || '-'}</td>
                     <td className="px-4 py-3.5 text-sm text-slate-400 tabular-nums">{o.customer_phone || '-'}</td>
+                    <td className="px-4 py-3.5">
+                      <ProspekSelect
+                        value={(tagByPhone.get(normPhone(String(o.customer_phone || '')))?.temperatur || '') as Temperatur}
+                        phone={String(o.customer_phone || '')}
+                        nama={String(o.customer_nama || '')}
+                        onChanged={reloadTags}
+                      />
+                    </td>
                     <td className="px-4 py-3.5 text-sm text-slate-300 text-right tabular-nums">
                       {dpAmt > 0 ? `Rp ${fmtRp(dpAmt)}` : '-'}
                     </td>
