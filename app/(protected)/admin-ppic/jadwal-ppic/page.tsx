@@ -405,10 +405,13 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
     } catch (e) { toast.error('Gagal update tanggal', String(e)); }
   }
 
+  // Root TANPA overflow-hidden supaya scrollbar sticky (StickyScrollX) bisa
+  // nempel ke viewport, bukan ter-clip di dalam card. Corner atas di-clip via
+  // rounded-t-xl pada header.
   return (
-    <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
+    <div className="rounded-xl bg-[#111827] border border-white/[0.06]">
       {/* Batch header */}
-      <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-indigo-600/25 to-transparent border-b border-white/[0.08] flex items-center justify-between flex-wrap gap-2">
+      <div className="px-4 sm:px-5 py-3.5 rounded-t-xl bg-gradient-to-r from-indigo-600/25 to-transparent border-b border-white/[0.08] flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button onClick={onToggleCollapse} title={collapsed ? 'Buka tabel' : 'Tutup tabel'}
             className="text-slate-400 hover:text-white p-1 -ml-1 rounded hover:bg-white/[0.05] shrink-0">
@@ -555,7 +558,8 @@ function StickyScrollX({ children, minWidth }: { children: React.ReactNode; minW
     <div>
       {/* Scrollbar sticky di atas — selalu kelihatan saat scroll ke bawah */}
       <div ref={topRef} onScroll={() => onScroll('top')}
-        className="sticky top-0 z-30 overflow-x-auto overflow-y-hidden h-3.5 bg-[#0d1117] border-b border-white/[0.06]">
+        className="sticky top-0 z-30 overflow-x-auto overflow-y-hidden bg-[#0d1117] border-b border-white/[0.06]"
+        style={{ height: 16 }}>
         <div style={{ width: w, height: 1 }} />
       </div>
       <div ref={bodyRef} onScroll={() => onScroll('body')} className="overflow-x-auto">
