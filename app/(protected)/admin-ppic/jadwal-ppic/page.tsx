@@ -558,11 +558,11 @@ function StickyScrollX({ children, minWidth }: { children: React.ReactNode; minW
     <div>
       {/* Scrollbar sticky di atas — selalu kelihatan saat scroll ke bawah */}
       <div ref={topRef} onScroll={() => onScroll('top')}
-        className="sticky top-0 z-30 overflow-x-auto overflow-y-hidden bg-[#0d1117] border-b border-white/[0.06]"
-        style={{ height: 16 }}>
+        className="sticky-scrollx sticky top-0 z-30 overflow-x-auto overflow-y-hidden bg-[#0d1117] border-b border-white/[0.06]"
+        style={{ height: 13 }}>
         <div style={{ width: w, height: 1 }} />
       </div>
-      <div ref={bodyRef} onScroll={() => onScroll('body')} className="overflow-x-auto">
+      <div ref={bodyRef} onScroll={() => onScroll('body')} className="sticky-scrollx overflow-x-auto">
         {children}
       </div>
     </div>

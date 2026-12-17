@@ -102,6 +102,40 @@ body {
   background: rgba(0,0,0,0.22);
 }
 
+/* Scrollbar horizontal "sticky" (Jadwal PPIC StickyScrollX) — sengaja tebal &
+   kontras supaya selalu kelihatan, beda dari scrollbar global yang tipis. */
+.sticky-scrollx {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,0.35) rgba(255,255,255,0.05);
+}
+.sticky-scrollx::-webkit-scrollbar {
+  height: 11px;
+}
+.sticky-scrollx::-webkit-scrollbar-track {
+  background: rgba(255,255,255,0.05);
+  border-radius: 9999px;
+}
+.sticky-scrollx::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.32);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.sticky-scrollx::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.5);
+  background-clip: padding-box;
+}
+[data-theme="light"] .sticky-scrollx {
+  scrollbar-color: rgba(0,0,0,0.35) rgba(0,0,0,0.06);
+}
+[data-theme="light"] .sticky-scrollx::-webkit-scrollbar-track {
+  background: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .sticky-scrollx::-webkit-scrollbar-thumb {
+  background: rgba(0,0,0,0.32);
+  background-clip: padding-box;
+}
+
 /* Dark select options */
 select option {
   background: #18181b;
