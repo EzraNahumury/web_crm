@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Poppins } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/lib/auth-context';
@@ -17,9 +17,18 @@ const poppins = Poppins({
 export const metadata: Metadata = {
   title: 'Produksi Manager – AYRES',
   description: 'Sistem Manajemen Produksi',
-  viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no',
-  themeColor: '#09090b',
   appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'AYRES' },
+};
+
+// Viewport dipisah (Next 15). IZINKAN pinch-zoom (maximumScale 5, userScalable)
+// — sebelumnya maximum-scale=1 + user-scalable=no mengunci zoom, bikin konten
+// mungil (banyak text-[10px]) tak terbaca di tablet/HP (lapor: iPad 11").
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+  themeColor: '#09090b',
 };
 
 // Pre-hydration theme script — prevents flash of wrong theme
