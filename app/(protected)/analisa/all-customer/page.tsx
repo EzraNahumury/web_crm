@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { dbGet, dbCreate, dbUpdate } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
 import ProspekSelect from '@/components/ProspekSelect';
+import DpStageList from '@/components/DpStageList';
 import { TEMP_META, type Temperatur } from '@/lib/customer-tag';
 
 type Row = {
@@ -143,6 +144,8 @@ export default function AllCustomerPage() {
   const [downloading, setDownloading] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showBroadcast, setShowBroadcast] = useState(false);
+  // Tab: semua customer vs pemisahan per tahap DP (granular per order).
+  const [view, setView] = useState<'all' | 'design' | 'produksi'>('all');
 
   useEffect(() => {
     let cancelled = false;
@@ -267,6 +270,25 @@ export default function AllCustomerPage() {
 
   return (
     <div className="min-h-[70vh]">
+      {/* Tab: Semua Customer / Baru DP Design / Sudah DP Produksi */}
+      <div className="flex items-center gap-1 mb-5 border-b border-[var(--border)] overflow-x-auto">
+        {([['all', 'Semua Customer'], ['design', 'Baru DP Design'], ['produksi', 'Sudah DP Produksi']] as const).map(([v, l]) => (
+          <button key={v} onClick={() => setView(v)}
+            className={`relative px-4 py-2.5 text-sm font-semibold whitespace-nowrap transition-colors ${view === v ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'}`}>
+            {l}
+            {view === v && <span className="absolute left-0 right-0 -bottom-px h-0.5 bg-[var(--accent)] rounded-full" />}
+          </button>
+        ))}
+      </div>
+
+      {view !== 'all' ? (
+        <DpStageList
+          stage={view === 'design' ? 'design' : 'produksi'}
+          title={view === 'design' ? 'Customer Baru DP Design' : 'Customer Sudah DP Produksi'}
+          subtitle={view === 'design' ? 'Sudah bayar DP Design, belum DP Produksi' : 'Sudah bayar DP Produksi'}
+        />
+      ) : (
+      <>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-5">
         <div>
@@ -495,6 +517,8 @@ export default function AllCustomerPage() {
           onClose={() => setShowBroadcast(false)}
           onDone={async () => { setShowBroadcast(false); clearSel(); await loadFollowups(); }}
         />
+      )}
+      </>
       )}
     </div>
   );
