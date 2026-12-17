@@ -20,6 +20,7 @@ function candKey(x: { woId: number | null; orderId: number | null }): string {
 // key kolom manual → nama field di ppic_batch_item.
 const COL_FIELD: Record<string, string> = {
   layout: 'tgl_layout', print: 'tgl_print', press: 'tgl_press', cutting: 'tgl_cutting', sewing: 'tgl_sewing',
+  finishing: 'tgl_finishing', shipment: 'tgl_shipment',
 };
 
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -194,9 +195,7 @@ export default function JadwalPpicPage() {
           </button>
         </div>
         <p className="relative mt-3 text-[11px] text-slate-400/80 leading-relaxed">
-          Kolom <strong className="text-slate-200">Layout–Sewing</strong> = tanggal target diisi manual (klik tanggal). Kolom{' '}
-          <strong className="text-sky-300">FINISHING</strong> otomatis dari Laporan Progress <strong>Steam</strong>;{' '}
-          <strong className="text-sky-300">SHIPMENT READY</strong> otomatis dari Laporan Progress <strong>Finishing</strong>.
+          Semua kolom <strong className="text-slate-200">Layout–Shipment Ready</strong> = tanggal target diisi manual (klik tanggal).
           Begitu customer masuk Laporan Progress <strong>Shipment</strong> → baris <strong className="text-amber-300">terkunci</strong> (🔒) tak bisa diedit.
         </p>
       </div>

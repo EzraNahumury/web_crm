@@ -10,9 +10,8 @@ import { isVisibleTanggalOrder } from '@/lib/data-cutoff';
 //     ppic_batch_item). Customer dipilih dari CS Order/WO.
 //   - Kolom LAYOUT / PRINT / PRESS / CUTTING / SEWING = tanggal manual
 //     (ppic_batch_item.tgl_*). TIDAK menyentuh wo_progress.
-//   - Kolom FINISHING  = otomatis dari Laporan Progress STEAM.
-//     Kolom SHIPMENT READY = otomatis dari Laporan Progress FINISHING.
-//     (muncul di laporan → centang + tanggal entri TERAKHIR customer itu.)
+//   - Kolom FINISHING & SHIPMENT READY = tanggal MANUAL (ppic_batch_item
+//     .tgl_finishing / .tgl_shipment), diisi sendiri oleh PPIC (klik tanggal).
 //   - Kalau customer sudah muncul di Laporan Progress SHIPMENT → baris
 //     di-LOCK (tidak bisa diedit lagi).
 //   - QTY & PAKET dihitung live dari order asal (exclude aksesoris);
@@ -32,8 +31,8 @@ const COLUMNS: { key: string; label: string; type: 'manual' | 'auto'; col?: stri
   { key: 'press',     label: 'PRESS',          type: 'manual', col: 'tgl_press' },
   { key: 'cutting',   label: 'CUTTING',        type: 'manual', col: 'tgl_cutting' },
   { key: 'sewing',    label: 'SEWING',         type: 'manual', col: 'tgl_sewing' },
-  { key: 'finishing', label: 'FINISHING',      type: 'auto' },
-  { key: 'shipment',  label: 'SHIPMENT READY', type: 'auto' },
+  { key: 'finishing', label: 'FINISHING',      type: 'manual', col: 'tgl_finishing' },
+  { key: 'shipment',  label: 'SHIPMENT READY', type: 'manual', col: 'tgl_shipment' },
 ];
 
 interface BatchRow { id: number; nama: string | null; tanggal: string | Date | null; urutan: number | null; }
@@ -41,7 +40,8 @@ interface ItemRow {
   id: number; batch_id: number; wo_id: number | null; order_id: number | null;
   customer_nama: string | null; paket: string | null; qty: number | null;
   tgl_layout: string | Date | null; tgl_print: string | Date | null; tgl_press: string | Date | null;
-  tgl_cutting: string | Date | null; tgl_sewing: string | Date | null; urutan: number | null;
+  tgl_cutting: string | Date | null; tgl_sewing: string | Date | null;
+  tgl_finishing: string | Date | null; tgl_shipment: string | Date | null; urutan: number | null;
 }
 interface WoRow { id: number; no_wo: string | null; order_id: number | null; customer_nama: string | null; paket: string | null; jumlah: number | null; status: string | null; }
 interface OrdRow { id: number; customer_nama: string | null; status: string | null; tanggal_order: string | Date | null; }
@@ -82,15 +82,13 @@ function latestDateByCustomer(rows: ProgRow[]): Map<string, string> {
 
 export async function GET(_req: NextRequest) {
   try {
-    const [batches, items, wos, orders, orderItems, barangCs, steam, finishing, shipment] = await Promise.all([
+    const [batches, items, wos, orders, orderItems, barangCs, shipment] = await Promise.all([
       query<BatchRow>('SELECT id, nama, tanggal, urutan FROM ppic_batch').catch(() => []),
-      query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, urutan FROM ppic_batch_item').catch(() => []),
+      query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, tgl_finishing, tgl_shipment, urutan FROM ppic_batch_item').catch(() => []),
       query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, status FROM work_orders').catch(() => []),
       query<OrdRow>('SELECT id, customer_nama, status, tanggal_order FROM orders').catch(() => []),
       query<OiRow>('SELECT order_id, paket_nama, qty FROM order_items').catch(() => []),
       query<{ nama: string; hitung_qty: number | null }>('SELECT nama, hitung_qty FROM barang_cs').catch(() => []),
-      query<ProgRow>('SELECT customer, tanggal FROM progress_steam').catch(() => []),
-      query<ProgRow>('SELECT customer, tanggal FROM progress_finishing').catch(() => []),
       query<ProgRow>('SELECT customer, tanggal FROM progress_shipment').catch(() => []),
     ]);
 
@@ -135,8 +133,8 @@ export async function GET(_req: NextRequest) {
       return { orderId, customer, qty, paket };
     }
 
-    const steamMap = latestDateByCustomer(steam);
-    const finishingMap = latestDateByCustomer(finishing);
+    // Hanya progress_shipment yang masih dipakai — untuk LOCK baris begitu
+    // customer sudah benar-benar masuk Laporan Progress Shipment (dikirim).
     const shipmentMap = latestDateByCustomer(shipment);
 
     // Item per batch.
@@ -162,18 +160,12 @@ export async function GET(_req: NextRequest) {
           const { orderId, customer, qty, paket } = resolve(it);
           const ckey = normCust(customer);
           const locked = ckey ? shipmentMap.has(ckey) : false;
+          // Semua kolom (Layout..Shipment Ready) kini tanggal manual dari
+          // ppic_batch_item. Tidak ada lagi kolom auto dari laporan progress.
           const proc: Record<string, ProcCell> = {};
           for (const c of COLUMNS) {
-            if (c.type === 'manual') {
-              const tgl = dateOnly((it as unknown as Record<string, unknown>)[c.col as string]);
-              proc[c.key] = { tgl, done: !!tgl, auto: false };
-            } else if (c.key === 'finishing') {
-              const d = ckey ? steamMap.get(ckey) : undefined;
-              proc[c.key] = { tgl: d || '', done: d !== undefined, auto: true };
-            } else { // shipment
-              const d = ckey ? finishingMap.get(ckey) : undefined;
-              proc[c.key] = { tgl: d || '', done: d !== undefined, auto: true };
-            }
+            const tgl = dateOnly((it as unknown as Record<string, unknown>)[c.col as string]);
+            proc[c.key] = { tgl, done: !!tgl, auto: false };
           }
           return {
             id: Number(it.id),

@@ -2315,6 +2315,17 @@ const MIGRATIONS: Migration[] = [
       "UPDATE `wo_progress` bjp JOIN `production_stages` bj ON bj.`id` = bjp.`stage_id` AND bj.`nama` = 'Barang Jadi - Siap Kirim' JOIN `wo_progress` qfp ON qfp.`work_order_id` = bjp.`work_order_id` JOIN `production_stages` qf ON qf.`id` = qfp.`stage_id` AND qf.`nama` = 'QC Final' SET bjp.`status` = 'SELESAI', bjp.`started_at` = IFNULL(bjp.`started_at`, qfp.`completed_at`), bjp.`completed_at` = IFNULL(bjp.`completed_at`, qfp.`completed_at`) WHERE qfp.`status` = 'SELESAI' AND bjp.`status` = 'BELUM'",
     ],
   },
+  {
+    // Jadwal PPIC: FINISHING & SHIPMENT READY jadi kolom MANUAL — admin PPIC
+    // isi tanggalnya sendiri (klik tanggal), bukan lagi auto dari Laporan
+    // Progress Steam/Finishing. Tambah 2 kolom tanggal di ppic_batch_item
+    // sejajar tgl_layout..tgl_sewing. Idempotent (Duplicate column = benign).
+    name: '113_ppic_item_finishing_shipment',
+    up: [
+      "ALTER TABLE `ppic_batch_item` ADD COLUMN `tgl_finishing` DATE NULL AFTER `tgl_sewing`",
+      "ALTER TABLE `ppic_batch_item` ADD COLUMN `tgl_shipment` DATE NULL AFTER `tgl_finishing`",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {
