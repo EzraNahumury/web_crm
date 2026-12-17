@@ -81,6 +81,9 @@ export default function ProgressCustPage() {
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
+  // Cache gambar desain per WO (wo_spesifikasi.dokumen_desain), di-load lazy
+  // hanya untuk baris di halaman aktif — base64 besar, tak mungkin load 726 WO.
+  const [desainByWo, setDesainByWo] = useState<Map<number, string>>(new Map());
 
   useEffect(() => {
     let cancelled = false;
@@ -142,10 +145,19 @@ export default function ProgressCustPage() {
       const ord = ordersById.get(Number(w.order_id));
       const curName = stageById.get(Number(w.current_stage_id)) || '';
       const shipmentDone = shipmentId != null && prog.get(shipmentId) === 'SELESAI';
-      const steps = MILESTONES.map(ms => {
+      // Monotonic: mustahil tahap N selesai tapi tahap N-1 belum. Jadi sebuah
+      // tahap dianggap SELESAI kalau tahap itu SELESAI, ATAU ada tahap SESUDAHNYA
+      // yang SELESAI, ATAU WO sudah di tahap lebih dalam (current_stage
+      // melewatinya). Hilangkan tampilan "loncat" (depan kosong, belakang isi).
+      const curIdx = MILESTONES.findIndex(ms => ms.stage === curName);
+      let maxDoneIdx = -1;
+      MILESTONES.forEach((ms, i) => {
         const sid = stageIdByName.get(ms.stage);
-        const done = sid != null && prog.get(sid) === 'SELESAI';
-        const current = !done && ms.stage === curName;
+        if (sid != null && prog.get(sid) === 'SELESAI') maxDoneIdx = i;
+      });
+      const steps = MILESTONES.map((ms, i) => {
+        const done = i <= maxDoneIdx || (curIdx > 0 && i < curIdx);
+        const current = !done && i === curIdx;
         return { ...ms, done, current };
       });
       const deadline = String(w.deadline || '').slice(0, 10);
@@ -189,6 +201,28 @@ export default function ProgressCustPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pageRows = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  // Lazy-load gambar desain untuk baris halaman aktif saja.
+  const pageWoKey = pageRows.map(r => r.id).join(',');
+  useEffect(() => {
+    const ids = pageWoKey ? pageWoKey.split(',').map(Number) : [];
+    const missing = ids.filter(id => id && !desainByWo.has(id));
+    if (missing.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const entries = await Promise.all(missing.map(async id => {
+        try {
+          const specs = await dbGet<Row>('wo_spesifikasi', undefined, { work_order_id: id });
+          const withImg = specs.find(s => String(s.dokumen_desain || '').trim());
+          return [id, withImg ? String(withImg.dokumen_desain) : ''] as [number, string];
+        } catch { return [id, ''] as [number, string]; }
+      }));
+      if (cancelled) return;
+      setDesainByWo(prev => { const m = new Map(prev); for (const [id, img] of entries) m.set(id, img); return m; });
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageWoKey]);
 
   const waLink = (phone: string) => {
     const d = phone.replace(/[^0-9]/g, '');
@@ -259,9 +293,16 @@ export default function ProgressCustPage() {
                   return (
                     <tr key={r.id} className={`border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors align-top ${r.prioritas ? 'bg-[var(--warning-soft)]' : ''}`}>
                       <td className="px-4 py-4 text-[var(--text-subtle)] font-medium">{(safePage - 1) * pageSize + idx + 1}</td>
-                      {/* Desain thumbnail */}
+                      {/* Desain thumbnail — gambar desain WO; klik → detail WO */}
                       <td className="px-4 py-4">
-                        <div className="w-14 h-14 rounded-lg bg-[var(--surface-inset)] border border-[var(--border)] grid place-items-center text-[10px] text-[var(--text-subtle)] text-center leading-tight">Belum ada gambar</div>
+                        <Link href={`/work-orders/${r.id}`} title="Buka detail Work Order"
+                          className="block w-14 h-14 rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--surface-inset)] hover:ring-2 hover:ring-[var(--accent)] transition-all">
+                          {desainByWo.get(r.id)
+                            ? <img src={desainByWo.get(r.id)} alt="Desain WO" className="w-full h-full object-cover" />
+                            : <span className="w-full h-full grid place-items-center text-[10px] text-[var(--text-subtle)] text-center leading-tight px-1">
+                                {desainByWo.has(r.id) ? 'Belum ada gambar' : '…'}
+                              </span>}
+                        </Link>
                       </td>
                       {/* Pelanggan + progress */}
                       <td className="px-4 py-4 min-w-[360px]">
