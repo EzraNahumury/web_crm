@@ -58,6 +58,17 @@ interface StageRow {
   nama: string;
 }
 
+// YYYY-MM-DD dari DATE/DATETIME/string apa pun, tanpa geser timezone.
+function ymd(v: unknown): string {
+  if (!v) return '';
+  if (v instanceof Date) {
+    if (isNaN(v.getTime())) return '';
+    return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  }
+  const m = String(v).match(/(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+}
+
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   // The URL slug can be either a SHA-256 hash (new format) or a no_wo
@@ -106,11 +117,52 @@ export async function GET(req: NextRequest) {
     // ter-set di wo_progress — yang bikin tracking keliru menampilkan 0%.
     const currentStage = wo.current_stage_id != null ? stages.find(s => s.id === wo.current_stage_id) : undefined;
     const currentUrutan = currentStage ? currentStage.urutan : -1;
-    const stageDone = (s: StageRow): boolean => {
+
+    // Tahap akhir FINISHING & SHIPMENT direkam operator lewat menu "Laporan
+    // Progress" (tabel progress_finishing / progress_shipment, keyed nama
+    // customer) yang TIDAK menyentuh wo_progress. Tanpa ini tracking customer
+    // mandek di Sewing walau barang sudah finishing/dikirim. Tandai juga dari
+    // laporan itu (match nama customer, abai besar-kecil & spasi depan/belakang),
+    // selaras dengan cara Jadwal PPIC membaca progress.
+    const custNama = String(wo.customer_nama || '').trim();
+    let finishingDate = '';
+    let shipmentDate = '';
+    if (custNama) {
+      try {
+        const fr = await query<{ tanggal: string | Date | null }>(
+          'SELECT `tanggal` FROM `progress_finishing` WHERE LOWER(TRIM(`customer`)) = LOWER(TRIM(?)) ORDER BY `tanggal` DESC LIMIT 1',
+          [custNama]
+        );
+        finishingDate = fr[0] ? ymd(fr[0].tanggal) : '';
+      } catch {}
+      try {
+        const sr = await query<{ tanggal: string | Date | null }>(
+          'SELECT `tanggal` FROM `progress_shipment` WHERE LOWER(TRIM(`customer`)) = LOWER(TRIM(?)) ORDER BY `tanggal` DESC LIMIT 1',
+          [custNama]
+        );
+        shipmentDate = sr[0] ? ymd(sr[0].tanggal) : '';
+      } catch {}
+    }
+    const inFinishing = !!finishingDate;
+    const inShipment = !!shipmentDate;
+
+    // "Sudah lewat" dasar: wo_progress SELESAI, atau WO sudah di tahap lebih
+    // dalam, atau tercatat di Laporan Progress Finishing/Shipment (shipment
+    // otomatis mengimplikasikan finishing selesai).
+    const baseDone = (s: StageRow): boolean => {
       if (progressMap[s.id]?.status === 'SELESAI') return true;
-      return currentUrutan > 0 && s.urutan < currentUrutan;
+      if (currentUrutan > 0 && s.urutan < currentUrutan) return true;
+      if (s.nama === 'Shipment' && inShipment) return true;
+      if (s.nama === 'Finishing' && (inFinishing || inShipment)) return true;
+      return false;
     };
+    // Monotonic: tahap VISIBLE terjauh yang selesai → semua tahap visible
+    // sebelumnya ikut selesai, supaya timeline customer tak berlubang.
+    const maxVisDone = visibleStages.reduce((mx, s) => (baseDone(s) ? Math.max(mx, s.urutan) : mx), -1);
+    const stageDone = (s: StageRow): boolean => baseDone(s) || (maxVisDone >= 0 && s.urutan <= maxVisDone);
+
     const stageActive = (s: StageRow): boolean => {
+      if (stageDone(s)) return false;
       const st = progressMap[s.id]?.status;
       if (st === 'SEDANG' || st === 'TERSEDIA') return true;
       return currentStage ? s.id === currentStage.id : false;
@@ -140,13 +192,20 @@ export async function GET(req: NextRequest) {
     // sequential even though hidden stages sit between them internally.
     const stageList = visibleStages.map((s, i) => {
       const p = progressMap[s.id];
+      // completed_at: utamakan wo_progress; kalau kosong tapi selesai lewat
+      // Laporan Progress, pakai tanggal laporan itu.
+      let completed: string | Date | null = p?.completed_at || null;
+      if (!completed) {
+        if (s.nama === 'Finishing' && (inFinishing || inShipment)) completed = finishingDate || shipmentDate || null;
+        else if (s.nama === 'Shipment' && inShipment) completed = shipmentDate || null;
+      }
       return {
         id: s.id,
         urutan: i + 1,
         nama: s.nama,
         status: stageDone(s) ? 'SELESAI' : (p?.status || 'BELUM'),
         started_at: p?.started_at || null,
-        completed_at: p?.completed_at || null,
+        completed_at: completed,
       };
     });
 
