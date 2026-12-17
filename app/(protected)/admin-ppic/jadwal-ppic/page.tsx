@@ -456,7 +456,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
       )}
 
       {!collapsed && (
-      <div className="overflow-x-auto">
+      <StickyScrollX minWidth={1020}>
         <table className="w-full border-collapse text-sm" style={{ minWidth: 1020 }}>
           <thead>
             <tr className="border-b border-white/[0.08]">
@@ -517,8 +517,50 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
             </tr>
           </tfoot>
         </table>
-      </div>
+      </StickyScrollX>
       )}
+    </div>
+  );
+}
+
+// Tabel lebar + scrollbar horizontal "sticky" di atas, sinkron dgn isi tabel.
+// Jadi scroll samping bisa dipakai tanpa harus scroll ke bawah dulu.
+function StickyScrollX({ children, minWidth }: { children: React.ReactNode; minWidth: number }) {
+  const topRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(minWidth);
+  const syncing = useRef(false);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    const table = body?.querySelector('table');
+    if (!table) return;
+    const measure = () => setW(table.scrollWidth);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(table);
+    return () => ro.disconnect();
+  }, []);
+
+  const onScroll = (from: 'top' | 'body') => {
+    if (syncing.current) { syncing.current = false; return; }
+    const top = topRef.current, body = bodyRef.current;
+    if (!top || !body) return;
+    syncing.current = true;
+    if (from === 'top') body.scrollLeft = top.scrollLeft;
+    else top.scrollLeft = body.scrollLeft;
+  };
+
+  return (
+    <div>
+      {/* Scrollbar sticky di atas — selalu kelihatan saat scroll ke bawah */}
+      <div ref={topRef} onScroll={() => onScroll('top')}
+        className="sticky top-0 z-30 overflow-x-auto overflow-y-hidden h-3.5 bg-[#0d1117] border-b border-white/[0.06]">
+        <div style={{ width: w, height: 1 }} />
+      </div>
+      <div ref={bodyRef} onScroll={() => onScroll('body')} className="overflow-x-auto">
+        {children}
+      </div>
     </div>
   );
 }

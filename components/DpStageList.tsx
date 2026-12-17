@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
+import BroadcastModal, { type BroadcastRecipient } from '@/components/BroadcastModal';
 
 // Daftar customer per tahap DP (dipakai 2 halaman: Baru DP Design & Sudah DP
 // Produksi). Granular per ORDER. Data dari /api/analisa/dp-stage.
@@ -69,6 +70,8 @@ export default function DpStageList({ stage, title, subtitle }: {
   const [search, setSearch] = useState('');
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [showBroadcast, setShowBroadcast] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +105,25 @@ export default function DpStageList({ stage, title, subtitle }: {
   }, [rows, search]);
 
   useEffect(() => { setPage(1); }, [search, pageSize]);
+  useEffect(() => { setSelected(new Set()); }, [stage]);
+
+  // Seleksi untuk broadcast WA — hanya baris yang punya nomor WA.
+  const filteredWithPhone = useMemo(() => filtered.filter(r => normPhone(r.customer_phone)), [filtered]);
+  const selectedRecipients = useMemo<BroadcastRecipient[]>(
+    () => filteredWithPhone
+      .filter(r => selected.has(r.id))
+      .map(r => ({ customer_nama: r.customer_nama, customer_phone: r.customer_phone, customer_kabupaten: r.customer_kabupaten })),
+    [filteredWithPhone, selected]
+  );
+  const allSel = filteredWithPhone.length > 0 && filteredWithPhone.every(r => selected.has(r.id));
+  const someSel = !allSel && filteredWithPhone.some(r => selected.has(r.id));
+  const toggleRow = (id: number) => setSelected(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const toggleAll = () => setSelected(s => {
+    const n = new Set(s);
+    if (allSel) filteredWithPhone.forEach(r => n.delete(r.id));
+    else filteredWithPhone.forEach(r => n.add(r.id));
+    return n;
+  });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -111,7 +133,7 @@ export default function DpStageList({ stage, title, subtitle }: {
     [filtered, stage]
   );
   const showProduksi = stage === 'produksi';
-  const COLS = showProduksi ? 9 : 8;
+  const COLS = showProduksi ? 10 : 9;
 
   async function handleDownload() {
     if (filtered.length === 0) return;
@@ -165,11 +187,31 @@ export default function DpStageList({ stage, title, subtitle }: {
 
       {error && <div className="rounded-lg bg-[var(--danger-soft)] border border-[var(--danger)]/30 p-4 text-sm text-[var(--danger)] mb-4">{error}</div>}
 
+      {/* Controls: broadcast WA utk baris terpilih */}
+      {selectedRecipients.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap mb-3">
+          <span className="text-xs text-[var(--text-muted)]">{selectedRecipients.length} dipilih (ada no WA)</span>
+          <button onClick={() => setSelected(new Set())} className="text-xs text-[var(--text-muted)] hover:text-[var(--text)] px-2 py-1.5 rounded-lg hover:bg-[var(--hover)]">Bersihkan</button>
+          <button onClick={() => setShowBroadcast(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--success)] hover:brightness-110 text-white text-xs font-semibold transition-all">
+            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.86 9.86 0 001.51 5.26l-.999 3.648 3.979-1.207z" /></svg>
+            Broadcast WA ({selectedRecipients.length})
+          </button>
+        </div>
+      )}
+
       <div className="rounded-xl bg-[var(--surface-1)] border border-[var(--border)] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm" style={{ minWidth: showProduksi ? 1080 : 900 }}>
+          <table className="w-full text-sm" style={{ minWidth: showProduksi ? 1124 : 944 }}>
             <thead>
               <tr className="border-b border-[var(--border)]">
+                <th className="bg-[var(--surface-2)] w-10 px-3 py-3 text-center">
+                  <input type="checkbox" aria-label="Pilih semua"
+                    checked={allSel}
+                    ref={el => { if (el) el.indeterminate = someSel; }}
+                    onChange={toggleAll}
+                    className="w-4 h-4 accent-[var(--accent)] cursor-pointer align-middle" />
+                </th>
                 <Th>No Order</Th>
                 <Th>Customer</Th>
                 <Th>Kab/Kota</Th>
@@ -191,8 +233,15 @@ export default function DpStageList({ stage, title, subtitle }: {
                 pageRows.map(r => {
                   const badge = statusBadge(r.status);
                   const p = normPhone(r.customer_phone);
+                  const checked = selected.has(r.id);
                   return (
-                    <tr key={r.id} className="border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors">
+                    <tr key={r.id} className={`border-b border-[var(--border-soft)] last:border-0 hover:bg-[var(--hover)] transition-colors ${checked ? 'bg-[var(--accent-soft)]' : ''}`}>
+                      <td className="px-3 py-3 text-center">
+                        {p ? (
+                          <input type="checkbox" aria-label={`Pilih ${r.customer_nama}`} checked={checked} onChange={() => toggleRow(r.id)}
+                            className="w-4 h-4 accent-[var(--accent)] cursor-pointer align-middle" />
+                        ) : null}
+                      </td>
                       <td className="px-4 py-3 text-[var(--accent)] font-semibold whitespace-nowrap">{r.no_order || '—'}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -250,6 +299,14 @@ export default function DpStageList({ stage, title, subtitle }: {
           </div>
         )}
       </div>
+
+      {showBroadcast && (
+        <BroadcastModal
+          recipients={selectedRecipients}
+          onClose={() => setShowBroadcast(false)}
+          onDone={() => { setShowBroadcast(false); setSelected(new Set()); }}
+        />
+      )}
     </div>
   );
 }
