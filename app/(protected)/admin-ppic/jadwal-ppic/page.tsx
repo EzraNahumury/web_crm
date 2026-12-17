@@ -1,9 +1,9 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dbCreate, dbUpdate, dbDelete } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
 
-type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string };
+type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string; real?: string };
 type JadwalRow = {
   id: number; woId: number | null; orderId: number | null;
   customer: string; paket: string; qty: number; locked: boolean;
@@ -47,6 +47,12 @@ function fmtLong(iso: string): string {
   if (!d) return iso;
   return `${DAYS_ID[d.getDay()]}, ${d.getDate()} ${MFULL[d.getMonth()]} ${d.getFullYear()}`;
 }
+// Label grup bulan dari key 'YYYY-MM' (atau 'none' = tanpa tanggal).
+function monthLabel(key: string): string {
+  if (key === 'none') return 'Tanpa Tanggal';
+  const [y, m] = key.split('-');
+  return `${MFULL[Number(m) - 1] || m} ${y}`;
+}
 
 export default function JadwalPpicPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -61,8 +67,11 @@ export default function JadwalPpicPage() {
   const [creating, setCreating] = useState(false);
   const toast = useToast();
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
+  // Scroll disimpan saat refresh "silent" (tanpa skeleton loading) supaya habis
+  // simpan tanggal / tambah customer, halaman TIDAK lompat ke atas lagi.
+  const scrollRef = useRef<number | null>(null);
+  const fetchData = useCallback(async (silent = false) => {
+    if (silent) scrollRef.current = window.scrollY; else setLoading(true);
     try {
       const res = await fetch('/api/admin-ppic/jadwal');
       const json = await res.json();
@@ -76,16 +85,39 @@ export default function JadwalPpicPage() {
     } catch (e) {
       setError(String(e));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
+  const refresh = useCallback(() => fetchData(true), [fetchData]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+  // Kembalikan posisi scroll setelah data silent-refresh (batches berubah).
+  useLayoutEffect(() => {
+    if (scrollRef.current != null) {
+      const y = scrollRef.current; scrollRef.current = null;
+      window.scrollTo(0, y);
+    }
+  }, [batches]);
   useEffect(() => {
-    const onFocus = () => fetchData();
+    const onFocus = () => refresh();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [fetchData]);
+  }, [refresh]);
+
+  // Collapse per-batch + per-bulan, biar list batch panjang (sampai 50) ringkas.
+  const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [collapsedMonths, setCollapsedMonths] = useState<Set<string>>(new Set());
+  const didDefault = useRef(false);
+  useEffect(() => {
+    if (didDefault.current || batches.length === 0) return;
+    didDefault.current = true;
+    if (batches.length > 6) setCollapsed(new Set(batches.map(b => b.id)));
+  }, [batches]);
+  const toggleCollapse = useCallback((id: number) => setCollapsed(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; }), []);
+  const expandBatch = useCallback((id: number) => setCollapsed(p => { if (!p.has(id)) return p; const n = new Set(p); n.delete(id); return n; }), []);
+  const toggleMonth = useCallback((k: string) => setCollapsedMonths(p => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; }), []);
+  const expandAll = useCallback(() => setCollapsed(new Set()), []);
+  const collapseAll = useCallback(() => setCollapsed(new Set(batches.map(b => b.id))), [batches]);
 
   async function createBatch() {
     if (!newNama.trim()) { toast.warning('Validasi', 'Isi nama batch dulu.'); return; }
@@ -94,7 +126,7 @@ export default function JadwalPpicPage() {
       await dbCreate('ppic_batch', { nama: newNama.trim(), tanggal: newTanggal || null, urutan: batches.length });
       setNewNama(''); setNewTanggal('');
       toast.success('Batch dibuat', `Batch "${newNama.trim()}" ditambahkan.`);
-      await fetchData();
+      await refresh();
     } catch (e) { toast.error('Gagal', String(e)); }
     setCreating(false);
   }
@@ -103,6 +135,20 @@ export default function JadwalPpicPage() {
     let n = 0;
     for (const b of batches) for (const r of b.rows) if (r.locked) n++;
     return n;
+  }, [batches]);
+
+  // Nomor batch global stabil (urutan asli), dipakai label "Batch N".
+  const indexById = useMemo(() => { const m = new Map<number, number>(); batches.forEach((b, i) => m.set(b.id, i + 1)); return m; }, [batches]);
+  // Kelompokkan batch per BULAN (dari tanggal batch); yang tanpa tanggal di akhir.
+  const groups = useMemo(() => {
+    const map = new Map<string, Batch[]>();
+    for (const b of batches) {
+      const key = b.tanggal ? b.tanggal.slice(0, 7) : 'none';
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(b);
+    }
+    const keys = Array.from(map.keys()).sort((a, b) => (a === 'none' ? 1 : b === 'none' ? -1 : a.localeCompare(b)));
+    return keys.map(k => ({ key: k, label: monthLabel(k), batches: map.get(k)! }));
   }, [batches]);
 
   // Export Excel — satu sheet, per batch.
@@ -203,9 +249,8 @@ export default function JadwalPpicPage() {
           </button>
         </div>
         <p className="relative mt-3 text-[11px] text-slate-400/80 leading-relaxed">
-          Semua kolom <strong className="text-slate-200">Layout–Shipment Ready</strong> = tanggal target diisi manual (klik tanggal).
-          <strong className="text-slate-200">Sewing</strong> & <strong className="text-slate-200">Finishing</strong> bisa diisi <strong>range</strong> (tgl mulai – selesai).
-          Begitu customer masuk Laporan Progress <strong>Shipment</strong> → baris <strong className="text-amber-300">terkunci</strong> (🔒) tak bisa diedit.
+          Kolom <strong className="text-slate-200">TGL</strong> = target manual (klik isi). <strong className="text-emerald-300">✓ STATUS</strong> = sudah dilaporkan di Laporan Progress tahap itu (realisasi) — bukan sekadar tanggal terisi; ✓ <span className="text-amber-300">kuning</span> = terlapor lewat target.
+          <strong className="text-slate-200">Sewing</strong> & <strong className="text-slate-200">Finishing</strong> bisa diisi <strong>range</strong> (tgl mulai – selesai). Begitu customer masuk Laporan Progress <strong>Shipment</strong> → baris <strong className="text-amber-300">terkunci</strong> (🔒).
         </p>
       </div>
 
@@ -247,10 +292,35 @@ export default function JadwalPpicPage() {
           <p className="text-sm text-slate-500">Belum ada batch. Buat batch dulu di atas, lalu tambahkan customer.</p>
         </div>
       ) : (
-        <div className="space-y-6">
-          {batches.map((batch, bi) => (
-            <BatchCard key={batch.id} batch={batch} stages={stages} candidates={candidates} index={bi + 1} onChanged={fetchData} />
-          ))}
+        <div className="space-y-5">
+          {/* Toolbar collapse */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <p className="text-xs text-slate-500">{batches.length} batch · dikelompokkan per bulan</p>
+            <div className="flex items-center gap-1.5">
+              <button onClick={expandAll} className="text-[11px] font-medium text-slate-300 hover:text-white border border-white/10 hover:border-white/20 bg-white/[0.03] px-2.5 py-1 rounded-lg transition-colors">Buka semua</button>
+              <button onClick={collapseAll} className="text-[11px] font-medium text-slate-300 hover:text-white border border-white/10 hover:border-white/20 bg-white/[0.03] px-2.5 py-1 rounded-lg transition-colors">Tutup semua</button>
+            </div>
+          </div>
+          {groups.map(g => {
+            const mc = collapsedMonths.has(g.key);
+            const mQty = g.batches.reduce((s, b) => s + b.totalQty, 0);
+            const mCust = g.batches.reduce((s, b) => s + b.rows.length, 0);
+            return (
+              <div key={g.key} className="space-y-3">
+                <button onClick={() => toggleMonth(g.key)} className="w-full flex items-center gap-2 text-left px-1 py-1 group">
+                  <svg className={`w-4 h-4 text-slate-500 transition-transform ${mc ? '-rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+                  <span className="text-sm font-bold text-white uppercase tracking-wide shrink-0">{g.label}</span>
+                  <span className="text-[11px] text-slate-500 shrink-0">· {g.batches.length} batch · {mCust} cust · {mQty.toLocaleString('id-ID')} pcs</span>
+                  <span className="flex-1 h-px bg-white/[0.06] ml-2" />
+                </button>
+                {!mc && g.batches.map(b => (
+                  <BatchCard key={b.id} batch={b} stages={stages} candidates={candidates}
+                    index={indexById.get(b.id) || 0} onChanged={refresh}
+                    collapsed={collapsed.has(b.id)} onToggleCollapse={() => toggleCollapse(b.id)} onExpand={() => expandBatch(b.id)} />
+                ))}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -266,8 +336,9 @@ function Stat({ label, value, color }: { label: string; value: string; color: st
   );
 }
 
-function BatchCard({ batch, stages, candidates, index, onChanged }: {
+function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onToggleCollapse, onExpand }: {
   batch: Batch; stages: StageDef[]; candidates: Candidate[]; index: number; onChanged: () => void;
+  collapsed: boolean; onToggleCollapse: () => void; onExpand: () => void;
 }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -303,6 +374,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
       });
       toast.success('Ditambahkan', `${c.customer} masuk batch.`);
       setAdding(false);
+      onExpand();
       onChanged();
     } catch (e) { toast.error('Gagal', String(e)); }
   }
@@ -336,34 +408,54 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
   return (
     <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
       {/* Batch header */}
-      <div className="px-5 py-3.5 bg-gradient-to-r from-indigo-600/25 to-transparent border-b border-white/[0.08] flex items-center justify-between flex-wrap gap-2">
-        {editing ? (
-          <div className="flex items-center gap-2 flex-wrap">
-            <input value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama batch"
-              className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500/40" />
-            <input type="date" value={tanggal} onChange={e => setTanggal(e.target.value)}
-              className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500/40 date-input" />
-            <button onClick={saveBatch} className="text-xs font-semibold text-emerald-300 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 px-2.5 py-1 rounded-lg">Simpan</button>
-            <button onClick={() => { setEditing(false); setNama(batch.nama); setTanggal(batch.tanggal); }} className="text-xs text-slate-400 hover:text-white px-2 py-1">Batal</button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200 bg-indigo-500/20 border border-indigo-400/30 rounded-md px-2 py-1">Batch {index}</span>
-            <span className="text-sm font-semibold text-white">{batch.nama || '(Tanpa Nama)'}</span>
-            {batch.tanggal && <span className="text-xs text-slate-300">· {fmtLong(batch.tanggal)}</span>}
-            <button onClick={() => setEditing(true)} title="Edit batch" className="text-slate-400 hover:text-indigo-300 p-1 rounded hover:bg-white/[0.05]">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
-            </button>
-          </div>
-        )}
-        <div className="flex items-center gap-2">
+      <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-indigo-600/25 to-transparent border-b border-white/[0.08] flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <button onClick={onToggleCollapse} title={collapsed ? 'Buka tabel' : 'Tutup tabel'}
+            className="text-slate-400 hover:text-white p-1 -ml-1 rounded hover:bg-white/[0.05] shrink-0">
+            <svg className={`w-4 h-4 transition-transform ${collapsed ? '-rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
+          </button>
+          {editing ? (
+            <div className="flex items-center gap-2 flex-wrap">
+              <input value={nama} onChange={e => setNama(e.target.value)} placeholder="Nama batch"
+                className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500/40" />
+              <input type="date" value={tanggal} onChange={e => setTanggal(e.target.value)}
+                className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-500/40 date-input" />
+              <button onClick={saveBatch} className="text-xs font-semibold text-emerald-300 border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/15 px-2.5 py-1 rounded-lg">Simpan</button>
+              <button onClick={() => { setEditing(false); setNama(batch.nama); setTanggal(batch.tanggal); }} className="text-xs text-slate-400 hover:text-white px-2 py-1">Batal</button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200 bg-indigo-500/20 border border-indigo-400/30 rounded-md px-2 py-1 shrink-0">Batch {index}</span>
+              <span className="text-sm font-semibold text-white truncate">{batch.nama || '(Tanpa Nama)'}</span>
+              {batch.tanggal && <span className="text-xs text-slate-300 shrink-0">· {fmtLong(batch.tanggal)}</span>}
+              <button onClick={() => setEditing(true)} title="Edit batch" className="text-slate-400 hover:text-indigo-300 p-1 rounded hover:bg-white/[0.05] shrink-0">
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
           <span className="text-xs text-slate-300">{batch.rows.length} customer · <span className="text-emerald-300 font-semibold">{batch.totalQty.toLocaleString('id-ID')} pcs</span></span>
-          <button onClick={deleteBatch} title="Hapus batch" className="text-rose-400 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
+          {!editing && !adding && (
+            <button onClick={() => { onExpand(); setAdding(true); }} title="Tambah customer ke batch ini"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-300 border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/15 px-2.5 py-1 rounded-lg transition-colors shrink-0">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.25}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
+              Customer
+            </button>
+          )}
+          <button onClick={deleteBatch} title="Hapus batch" className="text-rose-400 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10 shrink-0">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166M18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165" /></svg>
           </button>
         </div>
       </div>
 
+      {adding && (
+        <div className="px-4 sm:px-5 py-3 border-b border-white/[0.06] bg-white/[0.01]">
+          <AddCustomerPicker candidates={candidates} existingKeys={batch.rows.map(candKey)} onPick={addCustomer} onCancel={() => setAdding(false)} />
+        </div>
+      )}
+
+      {!collapsed && (
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm" style={{ minWidth: 1020 }}>
           <thead>
@@ -426,19 +518,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
           </tfoot>
         </table>
       </div>
-
-      {/* Tambah customer */}
-      <div className="px-5 py-3 border-t border-white/[0.06]">
-        {adding ? (
-          <AddCustomerPicker candidates={candidates} existingKeys={batch.rows.map(candKey)} onPick={addCustomer} onCancel={() => setAdding(false)} />
-        ) : (
-          <button onClick={() => setAdding(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300 border border-indigo-500/25 bg-indigo-500/10 hover:bg-indigo-500/15 px-3 py-1.5 rounded-lg transition-colors">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.25}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
-            Tambah Customer
-          </button>
-        )}
-      </div>
+      )}
     </div>
   );
 }
@@ -453,7 +533,7 @@ function AddCustomerPicker({ candidates, existingKeys, onPick, onCancel }: {
     const s = q.trim().toLowerCase();
     const base = candidates.filter(c => !existing.has(candKey(c)));
     const filtered = s ? base.filter(c => c.customer.toLowerCase().includes(s) || c.noWo.toLowerCase().includes(s)) : base;
-    return filtered.slice(0, 50);
+    return filtered.slice(0, 200);
   }, [q, candidates, existing]);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) onCancel(); };
@@ -498,6 +578,8 @@ function ProcCellView({ cell, locked, onSave, onSaveRange, range }: { cell: Proc
   const display = range
     ? (cell.tgl ? (cell.tglEnd ? `${fmtShort(cell.tgl)} – ${fmtShort(cell.tglEnd)}` : fmtShort(cell.tgl)) : '')
     : (cell.tgl ? fmtShort(cell.tgl) : '');
+  // STATUS ✅ = sudah dilaporkan di Laporan Progress. late = terlapor lewat target.
+  const late = cell.done && !!cell.real && !!cell.tgl && cell.real > cell.tgl;
   return (
     <>
       <td className={`px-1.5 py-2.5 text-center text-[11px] tabular-nums border-l border-white/[0.06] ${tglColor}`}>
@@ -537,11 +619,12 @@ function ProcCellView({ cell, locked, onSave, onSaveRange, range }: { cell: Proc
       </td>
       <td className="px-1.5 py-2.5 text-center">
         {cell.done ? (
-          <svg className={`w-4 h-4 inline ${cell.auto ? 'text-sky-400' : 'text-emerald-400'}`} viewBox="0 0 20 20" fill="currentColor" aria-label="selesai">
+          <svg className={`w-4 h-4 inline ${late ? 'text-amber-400' : 'text-emerald-400'}`} viewBox="0 0 20 20" fill="currentColor" aria-label="selesai">
+            <title>{cell.real ? `Terlapor ${fmtShort(cell.real)}${late ? ' · lewat target' : ''}` : 'Sudah dilaporkan'}</title>
             <path fillRule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.5 7.5a1 1 0 01-1.42 0l-3.5-3.5a1 1 0 011.42-1.42l2.79 2.79 6.79-6.79a1 1 0 011.42 0z" clipRule="evenodd" />
           </svg>
         ) : (
-          <span className="w-3.5 h-3.5 rounded border border-white/20 inline-block" aria-label="belum" />
+          <span className="w-3.5 h-3.5 rounded border border-white/20 inline-block" aria-label="belum dilaporkan" title="Belum dilaporkan di Laporan Progress" />
         )}
       </td>
     </>

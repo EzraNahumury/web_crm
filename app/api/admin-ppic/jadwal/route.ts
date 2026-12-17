@@ -25,14 +25,19 @@ export const revalidate = 0;
 
 // Kolom proses kiri→kanan. type 'manual' = tanggal diinput PPIC; 'auto' =
 // dihitung dari laporan progress.
-const COLUMNS: { key: string; label: string; type: 'manual' | 'auto'; col?: string; endCol?: string; range?: boolean }[] = [
-  { key: 'layout',    label: 'LAYOUT',         type: 'manual', col: 'tgl_layout' },
-  { key: 'print',     label: 'PRINT',          type: 'manual', col: 'tgl_print' },
-  { key: 'press',     label: 'PRESS',          type: 'manual', col: 'tgl_press' },
-  { key: 'cutting',   label: 'CUTTING',        type: 'manual', col: 'tgl_cutting' },
-  { key: 'sewing',    label: 'SEWING',         type: 'manual', col: 'tgl_sewing',    endCol: 'tgl_sewing_end',    range: true },
-  { key: 'finishing', label: 'FINISHING',      type: 'manual', col: 'tgl_finishing', endCol: 'tgl_finishing_end', range: true },
-  { key: 'shipment',  label: 'SHIPMENT READY', type: 'manual', col: 'tgl_shipment' },
+// col      = kolom tanggal TARGET manual (ppic_batch_item.tgl_*).
+// prog     = tabel Laporan Progress sumber STATUS (realisasi). STATUS ✅ hanya
+//            nyala kalau customer sudah dilaporkan di tabel itu — bukan sekadar
+//            tanggal target terisi. SEWING tak punya laporan sendiri → pakai
+//            progress_steam (tahap persis setelah sewing) sebagai proksi.
+const COLUMNS: { key: string; label: string; type: 'manual' | 'auto'; col?: string; endCol?: string; range?: boolean; prog?: string }[] = [
+  { key: 'layout',    label: 'LAYOUT',         type: 'manual', col: 'tgl_layout',   prog: 'progress_layouting' },
+  { key: 'print',     label: 'PRINT',          type: 'manual', col: 'tgl_print',    prog: 'progress_printing' },
+  { key: 'press',     label: 'PRESS',          type: 'manual', col: 'tgl_press',    prog: 'progress_press' },
+  { key: 'cutting',   label: 'CUTTING',        type: 'manual', col: 'tgl_cutting',  prog: 'progress_cutting' },
+  { key: 'sewing',    label: 'SEWING',         type: 'manual', col: 'tgl_sewing',    endCol: 'tgl_sewing_end',    range: true, prog: 'progress_steam' },
+  { key: 'finishing', label: 'FINISHING',      type: 'manual', col: 'tgl_finishing', endCol: 'tgl_finishing_end', range: true, prog: 'progress_finishing' },
+  { key: 'shipment',  label: 'SHIPMENT READY', type: 'manual', col: 'tgl_shipment', prog: 'progress_shipment' },
 ];
 
 interface BatchRow { id: number; nama: string | null; tanggal: string | Date | null; urutan: number | null; }
@@ -82,7 +87,7 @@ function latestDateByCustomer(rows: ProgRow[]): Map<string, string> {
 
 export async function GET(_req: NextRequest) {
   try {
-    const [batches, items, wos, orders, orderItems, barangCs, shipment] = await Promise.all([
+    const [batches, items, wos, orders, orderItems, barangCs, shipment, pLayout, pPrint, pPress, pCutting, pSteam, pFinishing] = await Promise.all([
       query<BatchRow>('SELECT id, nama, tanggal, urutan FROM ppic_batch').catch(() => []),
       query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, tgl_sewing_end, tgl_finishing, tgl_finishing_end, tgl_shipment, urutan FROM ppic_batch_item').catch(() => []),
       query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, status FROM work_orders').catch(() => []),
@@ -90,6 +95,12 @@ export async function GET(_req: NextRequest) {
       query<OiRow>('SELECT order_id, paket_nama, qty FROM order_items').catch(() => []),
       query<{ nama: string; hitung_qty: number | null }>('SELECT nama, hitung_qty FROM barang_cs').catch(() => []),
       query<ProgRow>('SELECT customer, tanggal FROM progress_shipment').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_layouting').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_printing').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_press').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_cutting').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_steam').catch(() => []),
+      query<ProgRow>('SELECT customer, tanggal FROM progress_finishing').catch(() => []),
     ]);
 
     const aksesorisSet = buildAksesorisSet(
@@ -136,6 +147,17 @@ export async function GET(_req: NextRequest) {
     // Hanya progress_shipment yang masih dipakai — untuk LOCK baris begitu
     // customer sudah benar-benar masuk Laporan Progress Shipment (dikirim).
     const shipmentMap = latestDateByCustomer(shipment);
+    // Realisasi per tahap dari Laporan Progress (keyed nama customer teks bebas).
+    // Dipakai untuk STATUS ✅ + tanggal realisasi (real) tiap kolom.
+    const progMaps: Record<string, Map<string, string>> = {
+      progress_layouting: latestDateByCustomer(pLayout),
+      progress_printing: latestDateByCustomer(pPrint),
+      progress_press: latestDateByCustomer(pPress),
+      progress_cutting: latestDateByCustomer(pCutting),
+      progress_steam: latestDateByCustomer(pSteam),
+      progress_finishing: latestDateByCustomer(pFinishing),
+      progress_shipment: shipmentMap,
+    };
 
     // Item per batch.
     const itemsByBatch = new Map<number, ItemRow[]>();
@@ -145,7 +167,7 @@ export async function GET(_req: NextRequest) {
       itemsByBatch.get(bid)!.push(it);
     }
 
-    type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string };
+    type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string; real?: string };
     let totalWo = 0;
     let grandQty = 0;
 
@@ -166,7 +188,12 @@ export async function GET(_req: NextRequest) {
           const proc: Record<string, ProcCell> = {};
           for (const c of COLUMNS) {
             const tgl = dateOnly((it as unknown as Record<string, unknown>)[c.col as string]);
-            const cell: ProcCell = { tgl, done: !!tgl, auto: false };
+            // STATUS = realisasi dari Laporan Progress (bukan sekadar tgl target
+            // terisi). real = tanggal laporan TERAKHIR customer di tahap itu.
+            const prog = c.prog ? progMaps[c.prog] : undefined;
+            const real = (prog && ckey && prog.get(ckey)) || '';
+            const done = prog ? (!!ckey && prog.has(ckey)) : !!tgl;
+            const cell: ProcCell = { tgl, done, auto: false, real };
             if (c.endCol) cell.tglEnd = dateOnly((it as unknown as Record<string, unknown>)[c.endCol]);
             proc[c.key] = cell;
           }
