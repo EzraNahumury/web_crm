@@ -25,13 +25,13 @@ export const revalidate = 0;
 
 // Kolom proses kiri→kanan. type 'manual' = tanggal diinput PPIC; 'auto' =
 // dihitung dari laporan progress.
-const COLUMNS: { key: string; label: string; type: 'manual' | 'auto'; col?: string }[] = [
+const COLUMNS: { key: string; label: string; type: 'manual' | 'auto'; col?: string; endCol?: string; range?: boolean }[] = [
   { key: 'layout',    label: 'LAYOUT',         type: 'manual', col: 'tgl_layout' },
   { key: 'print',     label: 'PRINT',          type: 'manual', col: 'tgl_print' },
   { key: 'press',     label: 'PRESS',          type: 'manual', col: 'tgl_press' },
   { key: 'cutting',   label: 'CUTTING',        type: 'manual', col: 'tgl_cutting' },
-  { key: 'sewing',    label: 'SEWING',         type: 'manual', col: 'tgl_sewing' },
-  { key: 'finishing', label: 'FINISHING',      type: 'manual', col: 'tgl_finishing' },
+  { key: 'sewing',    label: 'SEWING',         type: 'manual', col: 'tgl_sewing',    endCol: 'tgl_sewing_end',    range: true },
+  { key: 'finishing', label: 'FINISHING',      type: 'manual', col: 'tgl_finishing', endCol: 'tgl_finishing_end', range: true },
   { key: 'shipment',  label: 'SHIPMENT READY', type: 'manual', col: 'tgl_shipment' },
 ];
 
@@ -40,8 +40,8 @@ interface ItemRow {
   id: number; batch_id: number; wo_id: number | null; order_id: number | null;
   customer_nama: string | null; paket: string | null; qty: number | null;
   tgl_layout: string | Date | null; tgl_print: string | Date | null; tgl_press: string | Date | null;
-  tgl_cutting: string | Date | null; tgl_sewing: string | Date | null;
-  tgl_finishing: string | Date | null; tgl_shipment: string | Date | null; urutan: number | null;
+  tgl_cutting: string | Date | null; tgl_sewing: string | Date | null; tgl_sewing_end: string | Date | null;
+  tgl_finishing: string | Date | null; tgl_finishing_end: string | Date | null; tgl_shipment: string | Date | null; urutan: number | null;
 }
 interface WoRow { id: number; no_wo: string | null; order_id: number | null; customer_nama: string | null; paket: string | null; jumlah: number | null; status: string | null; }
 interface OrdRow { id: number; customer_nama: string | null; status: string | null; tanggal_order: string | Date | null; }
@@ -84,7 +84,7 @@ export async function GET(_req: NextRequest) {
   try {
     const [batches, items, wos, orders, orderItems, barangCs, shipment] = await Promise.all([
       query<BatchRow>('SELECT id, nama, tanggal, urutan FROM ppic_batch').catch(() => []),
-      query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, tgl_finishing, tgl_shipment, urutan FROM ppic_batch_item').catch(() => []),
+      query<ItemRow>('SELECT id, batch_id, wo_id, order_id, customer_nama, paket, qty, tgl_layout, tgl_print, tgl_press, tgl_cutting, tgl_sewing, tgl_sewing_end, tgl_finishing, tgl_finishing_end, tgl_shipment, urutan FROM ppic_batch_item').catch(() => []),
       query<WoRow>('SELECT id, no_wo, order_id, customer_nama, paket, jumlah, status FROM work_orders').catch(() => []),
       query<OrdRow>('SELECT id, customer_nama, status, tanggal_order FROM orders').catch(() => []),
       query<OiRow>('SELECT order_id, paket_nama, qty FROM order_items').catch(() => []),
@@ -145,7 +145,7 @@ export async function GET(_req: NextRequest) {
       itemsByBatch.get(bid)!.push(it);
     }
 
-    type ProcCell = { tgl: string; done: boolean; auto: boolean };
+    type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string };
     let totalWo = 0;
     let grandQty = 0;
 
@@ -162,10 +162,13 @@ export async function GET(_req: NextRequest) {
           const locked = ckey ? shipmentMap.has(ckey) : false;
           // Semua kolom (Layout..Shipment Ready) kini tanggal manual dari
           // ppic_batch_item. Tidak ada lagi kolom auto dari laporan progress.
+          // Sewing & Finishing = RANGE (tgl mulai + tgl_*_end selesai).
           const proc: Record<string, ProcCell> = {};
           for (const c of COLUMNS) {
             const tgl = dateOnly((it as unknown as Record<string, unknown>)[c.col as string]);
-            proc[c.key] = { tgl, done: !!tgl, auto: false };
+            const cell: ProcCell = { tgl, done: !!tgl, auto: false };
+            if (c.endCol) cell.tglEnd = dateOnly((it as unknown as Record<string, unknown>)[c.endCol]);
+            proc[c.key] = cell;
           }
           return {
             id: Number(it.id),
@@ -218,7 +221,7 @@ export async function GET(_req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      stages: COLUMNS.map(c => ({ key: c.key, label: c.label, type: c.type })),
+      stages: COLUMNS.map(c => ({ key: c.key, label: c.label, type: c.type, range: !!c.range })),
       batches: outBatches,
       candidates,
       totalWo,

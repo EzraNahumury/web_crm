@@ -3,14 +3,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dbCreate, dbUpdate, dbDelete } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
 
-type ProcCell = { tgl: string; done: boolean; auto: boolean };
+type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string };
 type JadwalRow = {
   id: number; woId: number | null; orderId: number | null;
   customer: string; paket: string; qty: number; locked: boolean;
   proc: Record<string, ProcCell>;
 };
 type Batch = { id: number; nama: string; tanggal: string; urutan: number; rows: JadwalRow[]; totalQty: number };
-type StageDef = { key: string; label: string; type: 'manual' | 'auto' };
+type StageDef = { key: string; label: string; type: 'manual' | 'auto'; range?: boolean };
 type Candidate = { woId: number | null; orderId: number | null; noWo: string; customer: string; paket: string; qty: number };
 // Identitas unik candidate/row: pakai WO kalau ada, kalau belum pakai order.
 function candKey(x: { woId: number | null; orderId: number | null }): string {
@@ -21,6 +21,10 @@ function candKey(x: { woId: number | null; orderId: number | null }): string {
 const COL_FIELD: Record<string, string> = {
   layout: 'tgl_layout', print: 'tgl_print', press: 'tgl_press', cutting: 'tgl_cutting', sewing: 'tgl_sewing',
   finishing: 'tgl_finishing', shipment: 'tgl_shipment',
+};
+// Kolom range (Sewing/Finishing) punya tanggal AKHIR terpisah.
+const COL_FIELD_END: Record<string, string> = {
+  sewing: 'tgl_sewing_end', finishing: 'tgl_finishing_end',
 };
 
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -143,7 +147,11 @@ export default function JadwalPpicPage() {
         for (const s of stages) {
           const c = r.proc[s.key];
           if (!c) { row.push(''); row.push(''); }
-          else { row.push(c.tgl ? fmtShort(c.tgl) : ''); row.push(c.done ? '✓' : ''); }
+          else {
+            // Kolom range (Sewing/Finishing) → "mulai – selesai".
+            const tglStr = c.tgl ? (c.tglEnd ? `${fmtShort(c.tgl)} – ${fmtShort(c.tglEnd)}` : fmtShort(c.tgl)) : '';
+            row.push(tglStr); row.push(c.done ? '✓' : '');
+          }
         }
         aoa.push(row);
       });
@@ -196,6 +204,7 @@ export default function JadwalPpicPage() {
         </div>
         <p className="relative mt-3 text-[11px] text-slate-400/80 leading-relaxed">
           Semua kolom <strong className="text-slate-200">Layout–Shipment Ready</strong> = tanggal target diisi manual (klik tanggal).
+          <strong className="text-slate-200">Sewing</strong> & <strong className="text-slate-200">Finishing</strong> bisa diisi <strong>range</strong> (tgl mulai – selesai).
           Begitu customer masuk Laporan Progress <strong>Shipment</strong> → baris <strong className="text-amber-300">terkunci</strong> (🔒) tak bisa diedit.
         </p>
       </div>
@@ -312,6 +321,17 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
       onChanged();
     } catch (e) { toast.error('Gagal update tanggal', String(e)); }
   }
+  // Sewing/Finishing = range (tanggal mulai + selesai) → simpan 2 kolom sekaligus.
+  async function saveManualRange(itemId: number, stageKey: string, start: string, end: string) {
+    const field = COL_FIELD[stageKey];
+    const endField = COL_FIELD_END[stageKey];
+    if (!field || !endField) return;
+    try {
+      await dbUpdate('ppic_batch_item', itemId, { [field]: start || null, [endField]: end || null });
+      toast.success('Tanggal diperbarui', start ? `Tersimpan ${start}${end ? ` – ${end}` : ''}.` : 'Tanggal dikosongkan.');
+      onChanged();
+    } catch (e) { toast.error('Gagal update tanggal', String(e)); }
+  }
 
   return (
     <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
@@ -382,8 +402,9 @@ function BatchCard({ batch, stages, candidates, index, onChanged }: {
                 <td className="px-3 py-2.5 text-slate-300">{r.paket || <span className="text-slate-600">—</span>}</td>
                 {stages.map(s => {
                   const cell = r.proc[s.key] || { tgl: '', done: false, auto: s.type === 'auto' };
-                  return <ProcCellView key={s.key} cell={cell} locked={r.locked}
-                    onSave={s.type === 'manual' ? (v => saveManualDate(r.id, s.key, v)) : undefined} />;
+                  return <ProcCellView key={s.key} cell={cell} locked={r.locked} range={s.range}
+                    onSave={s.type === 'manual' && !s.range ? (v => saveManualDate(r.id, s.key, v)) : undefined}
+                    onSaveRange={s.type === 'manual' && s.range ? ((a, b) => saveManualRange(r.id, s.key, a, b)) : undefined} />;
                 })}
                 <td className="px-1 py-2.5 text-center">
                   <button onClick={() => deleteItem(r)} title="Keluarkan dari batch" className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10">
@@ -458,34 +479,60 @@ function AddCustomerPicker({ candidates, existingKeys, onPick, onCancel }: {
   );
 }
 
-function ProcCellView({ cell, locked, onSave }: { cell: ProcCell; locked: boolean; onSave?: (tgl: string) => void }) {
+function ProcCellView({ cell, locked, onSave, onSaveRange, range }: { cell: ProcCell; locked: boolean; onSave?: (tgl: string) => void; onSaveRange?: (start: string, end: string) => void; range?: boolean }) {
   const [editing, setEditing] = useState(false);
-  const [val, setVal] = useState('');            // nilai tanggal saat diedit (lokal)
-  const canEdit = !!onSave && !locked; // auto columns (no onSave) & locked rows are read-only
+  const [val, setVal] = useState('');            // tanggal mulai (atau tunggal)
+  const [valEnd, setValEnd] = useState('');      // tanggal selesai (range)
+  const canEdit = (!!onSave || !!onSaveRange) && !locked; // auto columns (no save) & locked rows read-only
   // Commit HANYA saat blur / Enter, bukan tiap keystroke. Sebelumnya onChange
   // langsung setEditing(false)+onSave → ketik tahun tersimpan parsial, memicu
   // refresh (onChanged), tahun loncat ke 1902, dan field ketutup tiap ketik.
-  const commit = () => { setEditing(false); if (val !== (cell.tgl || '')) onSave?.(val); };
+  const commitSingle = () => { setEditing(false); if (val !== (cell.tgl || '')) onSave?.(val); };
+  const commitRange = () => {
+    setEditing(false);
+    if (val !== (cell.tgl || '') || valEnd !== (cell.tglEnd || '')) onSaveRange?.(val, valEnd);
+  };
+  const resetEsc = () => { setVal(cell.tgl || ''); setValEnd(cell.tglEnd || ''); setEditing(false); };
   const tglColor = cell.auto ? (cell.done ? 'text-sky-300' : 'text-slate-500') : (cell.done ? 'text-slate-200' : 'text-slate-400');
+  // Teks tampilan: range → "mulai – selesai" (selesai opsional); tunggal → 1 tanggal.
+  const display = range
+    ? (cell.tgl ? (cell.tglEnd ? `${fmtShort(cell.tgl)} – ${fmtShort(cell.tglEnd)}` : fmtShort(cell.tgl)) : '')
+    : (cell.tgl ? fmtShort(cell.tgl) : '');
   return (
     <>
       <td className={`px-1.5 py-2.5 text-center text-[11px] tabular-nums border-l border-white/[0.06] ${tglColor}`}>
         {editing && canEdit ? (
-          <input type="date" value={val} autoFocus
-            onChange={e => setVal(e.target.value)}
-            onBlur={commit}
-            onKeyDown={e => {
-              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-              else if (e.key === 'Escape') { setVal(cell.tgl || ''); setEditing(false); }
-            }}
-            className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[116px] date-input" />
+          range ? (
+            // Dua input: commit saat fokus keluar dari grup (bukan saat pindah antar input).
+            <div className="inline-flex items-center gap-1"
+              onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) commitRange(); }}>
+              <input type="date" value={val} autoFocus title="Tanggal mulai"
+                onChange={e => setVal(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur(); } else if (e.key === 'Escape') resetEsc(); }}
+                className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[104px] date-input" />
+              <span className="text-slate-500">–</span>
+              <input type="date" value={valEnd} title="Tanggal selesai"
+                onChange={e => setValEnd(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLInputElement).blur(); } else if (e.key === 'Escape') resetEsc(); }}
+                className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[104px] date-input" />
+            </div>
+          ) : (
+            <input type="date" value={val} autoFocus
+              onChange={e => setVal(e.target.value)}
+              onBlur={commitSingle}
+              onKeyDown={e => {
+                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                else if (e.key === 'Escape') { setVal(cell.tgl || ''); setEditing(false); }
+              }}
+              className="bg-[#0d1117] border border-indigo-500/50 text-white text-[11px] rounded px-1 py-0.5 w-[116px] date-input" />
+          )
         ) : canEdit ? (
-          <button type="button" onClick={() => { setVal(cell.tgl || ''); setEditing(true); }} title="Klik untuk ubah tanggal"
+          <button type="button" onClick={() => { setVal(cell.tgl || ''); setValEnd(cell.tglEnd || ''); setEditing(true); }} title="Klik untuk ubah tanggal"
             className="hover:text-indigo-300 hover:underline decoration-dotted underline-offset-2 cursor-pointer">
-            {cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-600">+ tgl</span>}
+            {display || <span className="text-slate-600">+ tgl</span>}
           </button>
         ) : (
-          cell.tgl ? fmtShort(cell.tgl) : <span className="text-slate-700">·</span>
+          display || <span className="text-slate-700">·</span>
         )}
       </td>
       <td className="px-1.5 py-2.5 text-center">

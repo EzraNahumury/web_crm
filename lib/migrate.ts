@@ -2326,6 +2326,16 @@ const MIGRATIONS: Migration[] = [
       "ALTER TABLE `ppic_batch_item` ADD COLUMN `tgl_shipment` DATE NULL AFTER `tgl_finishing`",
     ],
   },
+  {
+    // Jadwal PPIC: SEWING & FINISHING pakai RANGE tanggal (mulai–selesai), jadi
+    // butuh kolom tanggal AKHIR. tgl_sewing/tgl_finishing = tanggal MULAI,
+    // *_end = tanggal SELESAI. Idempotent (Duplicate column = benign).
+    name: '114_ppic_item_sewing_finishing_range',
+    up: [
+      "ALTER TABLE `ppic_batch_item` ADD COLUMN `tgl_sewing_end` DATE NULL AFTER `tgl_sewing`",
+      "ALTER TABLE `ppic_batch_item` ADD COLUMN `tgl_finishing_end` DATE NULL AFTER `tgl_finishing`",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {
