@@ -6,6 +6,8 @@ import PeriodPicker, { monthStartISO, monthEndISO, formatPeriod } from '@/compon
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 type Grouping = 'hari' | 'minggu' | 'bulan';
+type CellItem = { wid: number; no_wo: string; customer: string; phone: string; kota: string; qty: number; dates: string[] };
+type CellDetail = { bahan: string; colLabel: string; items: CellItem[]; total: number };
 
 const MS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -51,17 +53,24 @@ export default function ReportRealPengeluaranBahanPage() {
   const [search, setSearch] = useState('');
   const [headers, setHeaders] = useState<Row[]>([]);
   const [details, setDetails] = useState<Row[]>([]);
+  const [wos, setWos] = useState<Row[]>([]);
+  const [ords, setOrds] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
+  const [cell, setCell] = useState<CellDetail | null>(null); // popup detail per sel
 
   async function fetchData() {
     setLoading(true);
     try {
-      const [h, d] = await Promise.all([
+      const [h, d, w, o] = await Promise.all([
         dbGet('wo_pengeluaran').catch(() => []),
         dbGet('wo_pengeluaran_bahan').catch(() => []),
+        dbGet('work_orders').catch(() => []),
+        dbGet('orders').catch(() => []),
       ]);
       setHeaders(h);
       setDetails(d);
+      setWos(w);
+      setOrds(o);
     } catch { /* abaikan */ }
     setLoading(false);
   }
@@ -83,6 +92,24 @@ export default function ReportRealPengeluaranBahanPage() {
     return m;
   }, [headers]);
 
+  // work_order_id → info customer (no_wo + nama + no HP + kota). Nama dari WO
+  // (snapshot), fallback orders; HP & kota dari orders (join via order_id).
+  const woInfo = useMemo(() => {
+    const ordById = new Map<number, Row>();
+    for (const o of ords) ordById.set(Number(o.id), o);
+    const m = new Map<number, { no_wo: string; customer: string; phone: string; kota: string }>();
+    for (const w of wos) {
+      const o = ordById.get(Number(w.order_id));
+      m.set(Number(w.id), {
+        no_wo: String(w.no_wo || ''),
+        customer: String(w.customer_nama || o?.customer_nama || '-'),
+        phone: String(o?.customer_phone || ''),
+        kota: String(o?.customer_kabupaten || ''),
+      });
+    }
+    return m;
+  }, [wos, ords]);
+
   // Matrix: baris = bahan, kolom = periode (hari/minggu/bulan).
   const report = useMemo(() => {
     const colKeyOf = (iso: string): { key: string; label: string } => {
@@ -94,9 +121,16 @@ export default function ReportRealPengeluaranBahanPage() {
 
     const colMap = new Map<string, string>();         // key → label
     const orderSet = new Map<string, Set<number>>();  // colKey → set WO (jumlah order)
-    const bahanMap = new Map<string, { nama: string; cells: Map<string, number>; total: number }>();
+    const bahanMap = new Map<string, { key: string; nama: string; cells: Map<string, number>; total: number }>();
+    // Detail per sel: `${bahanKey}@@${colKey}` → (work_order_id → {qty, tanggal}).
+    const cellDetail = new Map<string, Map<number, { qty: number; dates: Set<string> }>>();
 
     for (const d of details) {
+      // KHUSUS KAIN: hanya kategori BAHAN UTAMA (kain). Aksesoris & material
+      // tambahan dibuang sesuai permintaan.
+      const kat = String(d.kategori || '').toUpperCase().replace(/\s+/g, '_');
+      if (kat === 'AKSESORIS' || kat === 'MATERIAL_TAMBAHAN') continue;
+
       const wid = Number(d.work_order_id);
       const iso = dateByWo.get(wid) || '';
       if (!iso || !inRange(iso)) continue;
@@ -109,10 +143,20 @@ export default function ReportRealPengeluaranBahanPage() {
       if (wid) orderSet.get(colKey)!.add(wid);
 
       const bKey = namaRaw.toUpperCase();
-      if (!bahanMap.has(bKey)) bahanMap.set(bKey, { nama: namaRaw, cells: new Map(), total: 0 });
+      if (!bahanMap.has(bKey)) bahanMap.set(bKey, { key: bKey, nama: namaRaw, cells: new Map(), total: 0 });
       const b = bahanMap.get(bKey)!;
       b.cells.set(colKey, (b.cells.get(colKey) || 0) + qty);
       b.total += qty;
+
+      if (wid) {
+        const ck = `${bKey}@@${colKey}`;
+        if (!cellDetail.has(ck)) cellDetail.set(ck, new Map());
+        const wm = cellDetail.get(ck)!;
+        const cur = wm.get(wid) || { qty: 0, dates: new Set<string>() };
+        cur.qty += qty;
+        cur.dates.add(iso);
+        wm.set(wid, cur);
+      }
     }
 
     const cols = Array.from(colMap.entries())
@@ -128,8 +172,20 @@ export default function ReportRealPengeluaranBahanPage() {
     const totalOrders = new Set<number>();
     for (const [, set] of orderSet) for (const w of set) totalOrders.add(w);
 
-    return { cols, rows, colTotals, grandTotal, orderCountByCol, totalOrders: totalOrders.size };
+    return { cols, rows, colTotals, grandTotal, orderCountByCol, totalOrders: totalOrders.size, cellDetail };
   }, [details, dateByWo, grouping, from, to]);
+
+  // Buka popup detail sebuah sel (bahan × periode): daftar WO + customer + qty.
+  function openCell(r: { key: string; nama: string }, c: { key: string; label: string }) {
+    const wm = report.cellDetail.get(`${r.key}@@${c.key}`);
+    if (!wm || wm.size === 0) return;
+    const items: CellItem[] = Array.from(wm.entries()).map(([wid, v]) => {
+      const info = woInfo.get(wid) || { no_wo: '', customer: '-', phone: '', kota: '' };
+      return { wid, ...info, qty: v.qty, dates: Array.from(v.dates).sort() };
+    }).sort((a, b) => b.qty - a.qty);
+    const total = items.reduce((s, it) => s + it.qty, 0);
+    setCell({ bahan: r.nama, colLabel: c.label, items, total });
+  }
 
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -176,7 +232,7 @@ export default function ReportRealPengeluaranBahanPage() {
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Report Real Pengeluaran Bahan</h1>
               <p className="text-[13px] text-slate-300 mt-0.5">
-                Rekap aktual bahan keluar dari gudang · <span className="text-white font-medium">{formatPeriod(from, to)}</span>
+                Rekap aktual <span className="text-white font-medium">kain</span> keluar gudang (khusus Bahan Utama, tanpa aksesoris) · <span className="text-white font-medium">{formatPeriod(from, to)}</span>
               </p>
             </div>
           </div>
@@ -209,8 +265,8 @@ export default function ReportRealPengeluaranBahanPage() {
       {/* Matrix */}
       <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
         <div className="px-5 py-3.5 border-b border-white/[0.06] flex items-center justify-between flex-wrap gap-2">
-          <h2 className="text-sm font-bold text-white">PENGGUNAAN BAHAN</h2>
-          <span className="text-xs text-slate-400">{visibleRows.length} bahan · {report.cols.length} periode · total {fmtNum(report.grandTotal) || 0}</span>
+          <h2 className="text-sm font-bold text-white">PENGGUNAAN BAHAN <span className="text-emerald-300/80 font-semibold">(KAIN)</span></h2>
+          <span className="text-xs text-slate-400">{visibleRows.length} kain · {report.cols.length} periode · total {fmtNum(report.grandTotal) || 0} · klik angka buat detail</span>
         </div>
         {loading ? (
           <div className="px-6 py-16 text-center text-sm text-slate-500">Memuat…</div>
@@ -236,7 +292,16 @@ export default function ReportRealPengeluaranBahanPage() {
                     <td className="sticky left-12 z-10 bg-[#111827] text-white font-medium px-3 py-2 whitespace-nowrap">{r.nama}</td>
                     {report.cols.map(c => {
                       const v = r.cells.get(c.key) || 0;
-                      return <td key={c.key} className={`text-right px-3 py-2 tabular-nums border-l border-white/[0.03] ${v ? 'text-slate-200' : 'text-slate-700'}`}>{v ? fmtNum(v) : '·'}</td>;
+                      if (!v) return <td key={c.key} className="text-right px-3 py-2 tabular-nums border-l border-white/[0.03] text-slate-700">·</td>;
+                      return (
+                        <td key={c.key} className="p-0 border-l border-white/[0.03]">
+                          <button type="button" onClick={() => openCell(r, c)}
+                            className="block w-full text-right px-3 py-2 tabular-nums text-slate-200 hover:bg-emerald-500/15 hover:text-emerald-300 transition-colors cursor-pointer"
+                            title="Klik: detail customer & pemakaian">
+                            {fmtNum(v)}
+                          </button>
+                        </td>
+                      );
                     })}
                     <td className="text-right px-3 py-2 tabular-nums font-bold text-emerald-400 border-l border-white/[0.08] bg-emerald-500/[0.04]">{fmtNum(r.total)}</td>
                   </tr>
@@ -263,6 +328,62 @@ export default function ReportRealPengeluaranBahanPage() {
             </table>
           </div>
         )}
+      </div>
+
+      {cell && <CellDetailModal cell={cell} onClose={() => setCell(null)} />}
+    </div>
+  );
+}
+
+/* ═══ Popup detail per sel: data customer + jumlah pemakaian kain ═══ */
+function CellDetailModal({ cell, onClose }: { cell: CellDetail; onClose: () => void }) {
+  const waLink = (phone: string) => {
+    const p = phone.replace(/[^0-9]/g, '').replace(/^0/, '62');
+    return p.length >= 9 ? `https://wa.me/${p}` : '';
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between px-6 py-4 border-b border-white/10 shrink-0">
+          <div>
+            <h3 className="text-lg font-bold text-white">{cell.bahan}</h3>
+            <p className="text-[13px] text-slate-400 mt-0.5">
+              Periode <span className="text-emerald-300 font-medium">{cell.colLabel}</span> ·
+              <span className="text-white font-semibold"> {cell.items.length}</span> order ·
+              total <span className="text-emerald-300 font-semibold">{fmtNum(cell.total) || 0}</span>
+            </p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-white/[0.05] shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+          {cell.items.map((it, i) => (
+            <div key={it.wid} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-slate-500 text-xs tabular-nums">{i + 1}.</span>
+                  <span className="text-white font-semibold truncate">{it.customer || '-'}</span>
+                  {it.no_wo && <span className="text-[11px] text-blue-300 font-medium bg-blue-500/10 px-1.5 py-0.5 rounded">{it.no_wo}</span>}
+                </div>
+                <div className="text-[12px] text-slate-400 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
+                  {it.kota && <span>📍 {it.kota}</span>}
+                  {it.phone && (
+                    waLink(it.phone)
+                      ? <a href={waLink(it.phone)} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline" onClick={e => e.stopPropagation()}>📱 {it.phone}</a>
+                      : <span>📱 {it.phone}</span>
+                  )}
+                  {it.dates.length > 0 && <span className="text-slate-500">🗓 {it.dates.map(d => { const [, m, dd] = d.split('-'); return `${Number(dd)}/${Number(m)}`; }).join(', ')}</span>}
+                </div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-emerald-400 font-bold tabular-nums text-lg leading-none">{fmtNum(it.qty)}</div>
+                <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-1">qty</div>
+              </div>
+            </div>
+          ))}
+          {cell.items.length === 0 && <div className="text-center text-sm text-slate-500 py-10">Tidak ada detail.</div>}
+        </div>
       </div>
     </div>
   );
