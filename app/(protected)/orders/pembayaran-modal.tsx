@@ -430,16 +430,27 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
       return;
     }
     if (draftJson === lastSavedDraftRef.current) return;
-    const t = setTimeout(async () => {
-      try {
-        await dbUpdate('orders', Number(pickedOrderId), { rincian_draft_json: draftJson });
-        lastSavedDraftRef.current = draftJson;
-        draftByOrderRef.current[pickedOrderId] = draftJson;
-        setDraftSavedAt(Date.now());
-      } catch { /* kolom belum ada / offline — diamkan, coba lagi saat edit berikutnya */ }
-    }, 1200);
+    // Debounce 3.5 detik: auto-save hanya setelah CS BERHENTI mengetik agak lama,
+    // jadi tidak pernah menyimpan ketikan yang masih setengah jadi. Kalau CS
+    // pindah/keluar field lebih dulu, flushDraft (onBlur) yang menyimpan.
+    const t = setTimeout(() => { void flushDraft(); }, 3500);
     return () => clearTimeout(t);
   }, [draftJson, open, pickedOrderId, readOnly]);
+
+  // Simpan draft SEGERA saat CS pindah/keluar field (onBlur pada body form).
+  // Dipakai bersama debounce di atas: ketikan di satu field tidak ter-snapshot
+  // di tengah jalan, tapi begitu field selesai (blur) draft langsung aman.
+  async function flushDraft() {
+    if (!open || !pickedOrderId || readOnly) return;
+    if (justPrefilledRef.current) return;
+    if (draftJson === lastSavedDraftRef.current) return;
+    try {
+      await dbUpdate('orders', Number(pickedOrderId), { rincian_draft_json: draftJson });
+      lastSavedDraftRef.current = draftJson;
+      draftByOrderRef.current[pickedOrderId] = draftJson;
+      setDraftSavedAt(Date.now());
+    } catch { /* kolom belum ada / offline — diamkan, coba lagi saat edit berikutnya */ }
+  }
 
   // ─── Helpers ───
   function addItemLine() {
@@ -925,7 +936,7 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
           </div>
 
           {/* Invoice — this is what gets exported */}
-          <div className="overflow-y-auto flex-1 bg-[var(--surface-2)] p-4">
+          <div className="overflow-y-auto flex-1 bg-[var(--surface-2)] p-4" onBlur={() => { void flushDraft(); }}>
             <div ref={invoiceRef} className="bg-white text-slate-900 mx-auto max-w-4xl p-8" style={{ fontFamily: '"Helvetica","Arial",sans-serif' }}>
               {/* Header with logo + title */}
               <div className="flex items-center justify-between mb-4">
