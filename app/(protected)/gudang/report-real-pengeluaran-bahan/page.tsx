@@ -15,6 +15,8 @@ const fmtNum = (n: number) => {
   if (!n) return '';
   return Number.isInteger(n) ? n.toLocaleString('id-ID') : n.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 };
+const fmtKg = (n: number) => (Number.isInteger(n) ? n.toLocaleString('id-ID') : n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const fmtRp = (n: number) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 const dateOnly = (v: unknown): string => {
   if (!v) return '';
   const s = String(v);
@@ -57,6 +59,11 @@ export default function ReportRealPengeluaranBahanPage() {
   const [ords, setOrds] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [cell, setCell] = useState<CellDetail | null>(null); // popup detail per sel
+  // Asumsi evaluasi kain (editable, tersimpan di localStorage).
+  const [standarGr, setStandarGr] = useState(250);
+  const [hargaKain, setHargaKain] = useState(60000);
+  const [wasteAktual, setWasteAktual] = useState(0);
+  const [pcsInput, setPcsInput] = useState(''); // kosong = pakai jumlah order
 
   async function fetchData() {
     setLoading(true);
@@ -192,6 +199,37 @@ export default function ReportRealPengeluaranBahanPage() {
     if (!q) return report.rows;
     return report.rows.filter(r => r.nama.toLowerCase().includes(q));
   }, [report.rows, search]);
+
+  // Muat / simpan asumsi evaluasi ke localStorage.
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('report-kain-eval');
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.standarGr != null) setStandarGr(Number(s.standarGr) || 250);
+        if (s.hargaKain != null) setHargaKain(Number(s.hargaKain) || 60000);
+        if (s.wasteAktual != null) setWasteAktual(Number(s.wasteAktual) || 0);
+        if (s.pcsInput != null) setPcsInput(String(s.pcsInput));
+      }
+    } catch { /* abaikan */ }
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem('report-kain-eval', JSON.stringify({ standarGr, hargaKain, wasteAktual, pcsInput })); } catch { /* abaikan */ }
+  }, [standarGr, hargaKain, wasteAktual, pcsInput]);
+
+  // Evaluasi: total kain (kg) dari matrix, sisanya dari asumsi editable.
+  const evalData = useMemo(() => {
+    const totalKain = report.grandTotal;                       // kg (satuan kuantitas kain)
+    const pcs = Number(pcsInput) || report.totalOrders || 0;    // total produk (pcs)
+    const avg = pcs > 0 ? (totalKain * 1000) / pcs : 0;         // gr / pcs
+    const kainJadi = (pcs * standarGr) / 1000;                  // kg jadi produk
+    const selisih = Math.max(0, totalKain - kainJadi);          // kg tidak jadi produk
+    const waste = Math.min(Math.max(0, wasteAktual), selisih);  // waste tercatat
+    const nonWaste = Math.max(0, selisih - waste);              // kain non-waste (hilang tak jelas)
+    const biaya = nonWaste * hargaKain;                         // biaya kain tidak jadi
+    return { totalKain, pcs, avg, kainJadi, selisih, waste, nonWaste, biaya };
+  }, [report.grandTotal, report.totalOrders, pcsInput, standarGr, hargaKain, wasteAktual]);
+  const ekstrim = evalData.avg > standarGr; // rata-rata di atas acuan → sorot merah
 
   async function handleExport() {
     if (report.rows.length === 0) return;
@@ -329,6 +367,89 @@ export default function ReportRealPengeluaranBahanPage() {
           </div>
         )}
       </div>
+
+      {/* ═══ Evaluasi Penggunaan Kain ═══ */}
+      {!loading && report.rows.length > 0 && (
+        <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-white/[0.06]">
+            <h2 className="text-sm font-bold text-white">EVALUASI PENGGUNAAN KAIN</h2>
+            <p className="text-xs text-slate-400 mt-0.5">Rata-rata pemakaian kain per jersey &amp; estimasi biaya kain tidak jadi produk. Asumsi bisa diubah (tersimpan di browser).</p>
+          </div>
+          <div className="p-5 space-y-5">
+            {/* Asumsi editable */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <label className="block">
+                <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Total Produk (pcs)</span>
+                <input inputMode="numeric" value={pcsInput} onChange={e => setPcsInput(e.target.value.replace(/[^0-9]/g, ''))} placeholder={`auto: ${report.totalOrders}`}
+                  className="w-full h-10 rounded-lg bg-[#0d1117] border border-white/10 text-sm text-white px-3 focus:outline-none focus:border-emerald-500/40" />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Standar gr / Jersey</span>
+                <input type="number" value={standarGr} onChange={e => setStandarGr(Number(e.target.value) || 0)}
+                  className="w-full h-10 rounded-lg bg-[#0d1117] border border-white/10 text-sm text-white px-3 focus:outline-none focus:border-emerald-500/40" />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Harga Kain / kg (Rp)</span>
+                <input type="number" value={hargaKain} onChange={e => setHargaKain(Number(e.target.value) || 0)}
+                  className="w-full h-10 rounded-lg bg-[#0d1117] border border-white/10 text-sm text-white px-3 focus:outline-none focus:border-emerald-500/40" />
+              </label>
+              <label className="block">
+                <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Waste Aktual (kg)</span>
+                <input type="number" value={wasteAktual} onChange={e => setWasteAktual(Number(e.target.value) || 0)}
+                  className="w-full h-10 rounded-lg bg-[#0d1117] border border-white/10 text-sm text-white px-3 focus:outline-none focus:border-emerald-500/40" />
+              </label>
+            </div>
+
+            {/* Hasil utama */}
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className={`rounded-xl border p-4 ${ekstrim ? 'border-rose-500/30 bg-rose-500/[0.07]' : 'border-emerald-500/30 bg-emerald-500/[0.07]'}`}>
+                <div className="text-[11px] uppercase tracking-wider text-slate-400">Rata-rata pemakaian / jersey</div>
+                <div className={`text-3xl font-bold tabular-nums mt-1 ${ekstrim ? 'text-rose-400' : 'text-emerald-400'}`}>{fmtKg(evalData.avg)} <span className="text-base font-medium">gr/pcs</span></div>
+                <div className="text-[12px] text-slate-400 mt-1">{fmtKg(evalData.totalKain)} kg ÷ {evalData.pcs.toLocaleString('id-ID')} pcs · acuan 200–250 gr</div>
+              </div>
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/[0.07] p-4">
+                <div className="text-[11px] uppercase tracking-wider text-slate-400">Estimasi biaya kain tidak jadi</div>
+                <div className="text-3xl font-bold tabular-nums mt-1 text-rose-400">{fmtRp(evalData.biaya)}</div>
+                <div className="text-[12px] text-slate-400 mt-1">{fmtKg(evalData.nonWaste)} kg non-waste × {fmtRp(hargaKain)}/kg</div>
+              </div>
+            </div>
+
+            {/* Tabel rincian (kg) */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border border-white/[0.08] rounded-lg overflow-hidden">
+                <thead>
+                  <tr className="bg-white/[0.03] text-[11px] uppercase tracking-wider text-slate-400">
+                    <th className="px-3 py-2 text-left font-semibold">Satuan: kg</th>
+                    <th className="px-3 py-2 text-right font-semibold">Total Kain</th>
+                    <th className="px-3 py-2 text-right font-semibold">Kain Jadi Produk</th>
+                    <th className="px-3 py-2 text-right font-semibold">Waste Aktual</th>
+                    <th className="px-3 py-2 text-right font-semibold">Kain Non-Waste</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="tabular-nums border-t border-white/[0.06]">
+                    <td className="px-3 py-2.5 text-left text-slate-400 text-xs">Pemakaian → produk</td>
+                    <td className="px-3 py-2.5 text-right text-white font-semibold">{fmtKg(evalData.totalKain)}</td>
+                    <td className="px-3 py-2.5 text-right text-emerald-300">{fmtKg(evalData.kainJadi)}</td>
+                    <td className="px-3 py-2.5 text-right text-amber-300">{fmtKg(evalData.waste)}</td>
+                    <td className="px-3 py-2.5 text-right text-rose-300 font-semibold">{fmtKg(evalData.nonWaste)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* Narasi evaluasi */}
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-4 text-[13px] text-slate-300 leading-relaxed space-y-2">
+              <p>Total pemakaian kain <strong className="text-white">{fmtKg(evalData.totalKain)} kg</strong> untuk <strong className="text-white">{evalData.pcs.toLocaleString('id-ID')} pcs</strong> produk → rata-rata <strong className={ekstrim ? 'text-rose-400' : 'text-emerald-400'}>{fmtKg(evalData.avg)} gr/pcs</strong>.</p>
+              {ekstrim && (
+                <p className="text-rose-300">⚠ Di atas standar (200–250 gr/pcs). Indikasi: (1) waste tinggi, (2) layouting tidak efisien, (3) gramasi kain berat. Perlu evaluasi menekan waste &amp; efisiensi layouting.</p>
+              )}
+              <p>Kain jadi produk = {evalData.pcs.toLocaleString('id-ID')} × {standarGr} gr = <strong className="text-white">{fmtKg(evalData.kainJadi)} kg</strong>. Sisa tidak jadi produk <strong className="text-white">{fmtKg(evalData.selisih)} kg</strong> (waste aktual {fmtKg(evalData.waste)} kg + non-waste {fmtKg(evalData.nonWaste)} kg).</p>
+              <p>Estimasi biaya kain non-waste (hilang tak jelas) = {fmtKg(evalData.nonWaste)} × {fmtRp(hargaKain)} = <strong className="text-rose-400">{fmtRp(evalData.biaya)}</strong>. Angka ini harus ditekan agar produksi lebih efisien.</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {cell && <CellDetailModal cell={cell} onClose={() => setCell(null)} />}
     </div>
