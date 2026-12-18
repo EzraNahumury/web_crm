@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dbCreate, dbUpdate, dbDelete } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
+import PeriodPicker from '@/components/PeriodPicker';
 
 type ProcCell = { tgl: string; done: boolean; auto: boolean; tglEnd?: string; real?: string };
 type JadwalRow = {
@@ -65,6 +66,9 @@ export default function JadwalPpicPage() {
   const [newNama, setNewNama] = useState('');
   const [newTanggal, setNewTanggal] = useState('');
   const [creating, setCreating] = useState(false);
+  // Filter periode (by tanggal batch). Kosong = Semua (keseluruhan).
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const toast = useToast();
 
   // Scroll disimpan saat refresh "silent" (tanpa skeleton loading) supaya habis
@@ -139,17 +143,27 @@ export default function JadwalPpicPage() {
 
   // Nomor batch global stabil (urutan asli), dipakai label "Batch N".
   const indexById = useMemo(() => { const m = new Map<number, number>(); batches.forEach((b, i) => m.set(b.id, i + 1)); return m; }, [batches]);
+  // Filter periode by tanggal batch. Kosong = semua. Batch tanpa tanggal hanya
+  // muncul saat "Semua" (tak bisa dicocokkan ke rentang tanggal).
+  const filteredBatches = useMemo(() => {
+    if (!from && !to) return batches;
+    return batches.filter(b => {
+      const d = b.tanggal || '';
+      if (!d) return false;
+      return (!from || d >= from) && (!to || d <= to);
+    });
+  }, [batches, from, to]);
   // Kelompokkan batch per BULAN (dari tanggal batch); yang tanpa tanggal di akhir.
   const groups = useMemo(() => {
     const map = new Map<string, Batch[]>();
-    for (const b of batches) {
+    for (const b of filteredBatches) {
       const key = b.tanggal ? b.tanggal.slice(0, 7) : 'none';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(b);
     }
     const keys = Array.from(map.keys()).sort((a, b) => (a === 'none' ? 1 : b === 'none' ? -1 : a.localeCompare(b)));
     return keys.map(k => ({ key: k, label: monthLabel(k), batches: map.get(k)! }));
-  }, [batches]);
+  }, [filteredBatches]);
 
   // Export Excel — satu sheet, per batch.
   const exportExcel = useCallback(async () => {
@@ -293,15 +307,21 @@ export default function JadwalPpicPage() {
         </div>
       ) : (
         <div className="space-y-5">
+          {/* Filter periode batch (keseluruhan / per bulan) — gaya dashboard. */}
+          <PeriodPicker from={from} to={to} onFrom={setFrom} onTo={setTo} />
           {/* Toolbar collapse */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <p className="text-xs text-slate-500">{batches.length} batch · dikelompokkan per bulan</p>
+            <p className="text-xs text-slate-500">{filteredBatches.length} batch · dikelompokkan per bulan{(from || to) ? ' · filter periode aktif' : ''}</p>
             <div className="flex items-center gap-1.5">
               <button onClick={expandAll} className="text-[11px] font-medium text-slate-300 hover:text-white border border-white/10 hover:border-white/20 bg-white/[0.03] px-2.5 py-1 rounded-lg transition-colors">Buka semua</button>
               <button onClick={collapseAll} className="text-[11px] font-medium text-slate-300 hover:text-white border border-white/10 hover:border-white/20 bg-white/[0.03] px-2.5 py-1 rounded-lg transition-colors">Tutup semua</button>
             </div>
           </div>
-          {groups.map(g => {
+          {filteredBatches.length === 0 ? (
+            <div className="rounded-xl bg-[#111827] border border-white/[0.06] py-12 text-center text-sm text-slate-500">
+              Tidak ada batch di periode ini. Klik <strong className="text-slate-300">Semua</strong> untuk lihat keseluruhan.
+            </div>
+          ) : groups.map(g => {
             const mc = collapsedMonths.has(g.key);
             const mQty = g.batches.reduce((s, b) => s + b.totalQty, 0);
             const mCust = g.batches.reduce((s, b) => s + b.rows.length, 0);
@@ -345,6 +365,25 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
   const [nama, setNama] = useState(batch.nama);
   const [tanggal, setTanggal] = useState(batch.tanggal);
   const [adding, setAdding] = useState(false);
+
+  // Persentase ketepatan waktu per tahap (batch ini). Denominator = baris yang
+  // SUDAH dilaporkan (done) & punya target (tgl). Tepat = real <= tgl (mirror
+  // logika "late" di ProcCellView). null = belum ada data terlapor → tampil "–".
+  const stagePct = useMemo(() => {
+    const res: Record<string, number | null> = {};
+    for (const s of stages) {
+      let done = 0, onTime = 0;
+      for (const r of batch.rows) {
+        const cell = r.proc[s.key];
+        if (cell && cell.done && cell.real && cell.tgl) {
+          done++;
+          if (cell.real <= cell.tgl) onTime++;
+        }
+      }
+      res[s.key] = done > 0 ? Math.round((onTime / done) * 100) : null;
+    }
+    return res;
+  }, [batch.rows, stages]);
 
   async function saveBatch() {
     if (!nama.trim()) { toast.warning('Validasi', 'Nama batch tidak boleh kosong.'); return; }
@@ -467,12 +506,19 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
               <ThFixed rowSpan={2} className="text-left min-w-[180px]">NAMA CUSTOMER</ThFixed>
               <ThFixed rowSpan={2} className="w-16 text-right">QTY</ThFixed>
               <ThFixed rowSpan={2} className="text-left min-w-[120px]">PAKET</ThFixed>
-              {stages.map(s => (
-                <th key={s.key} colSpan={2}
-                  className={`text-[10px] font-semibold px-2 py-2 uppercase tracking-wider text-center border-l border-white/[0.08] ${s.type === 'auto' ? 'text-sky-300 bg-sky-500/[0.06]' : 'text-slate-300 bg-white/[0.02]'}`}>
-                  {s.label}{s.type === 'auto' && <span className="block text-[8px] font-normal text-sky-400/70 normal-case">otomatis</span>}
-                </th>
-              ))}
+              {stages.map(s => {
+                const pct = stagePct[s.key];
+                const pctCls = pct == null ? 'text-slate-600' : pct >= 100 ? 'text-emerald-400' : pct >= 80 ? 'text-amber-400' : 'text-rose-400';
+                return (
+                  <th key={s.key} colSpan={2}
+                    className={`text-[10px] font-semibold px-2 py-2 uppercase tracking-wider text-center border-l border-white/[0.08] ${s.type === 'auto' ? 'text-sky-300 bg-sky-500/[0.06]' : 'text-slate-300 bg-white/[0.02]'}`}>
+                    {s.label}{s.type === 'auto' && <span className="block text-[8px] font-normal text-sky-400/70 normal-case">otomatis</span>}
+                    <span className={`block text-[10px] font-bold normal-case ${pctCls}`} title="Ketepatan waktu (terlapor tepat / total terlapor)">
+                      {pct == null ? '–' : `${pct}%`}
+                    </span>
+                  </th>
+                );
+              })}
               <ThFixed rowSpan={2} className="w-12 text-center">·</ThFixed>
             </tr>
             <tr className="border-b border-white/[0.08]">

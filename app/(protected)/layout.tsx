@@ -144,6 +144,7 @@ const ADMIN_NAV: SideNavItem[] = [
       { href: '/stok', label: 'Stok' },
       { href: '/gudang/forecasting-bahan', label: 'Forecasting Bahan' },
       { href: '/gudang/real-pengeluaran-bahan', label: 'Real Pengeluaran Bahan' },
+      { href: '/gudang/report-real-pengeluaran-bahan', label: 'Report Real Pengeluaran Bahan' },
       { href: '/gudang/pembelian-bahan', label: 'Pembelian Bahan' },
       { href: '/approval-gudang', label: 'Approval Gudang' },
     ],
@@ -279,10 +280,10 @@ const MENU_HREF_MAP: Record<string, string[]> = {
   'Progress Finishing': ['/progress/finishing'],
   'Progress Shipment': ['/progress/shipment'],
   'Laporan': ['/laporan/produksi', '/laporan/penggunaan-bahan'],
-  'Gudang': ['/stok', '/gudang/forecasting-bahan', '/gudang/real-pengeluaran-bahan', '/gudang/pembelian-bahan', '/approval-gudang'],
+  'Gudang': ['/stok', '/gudang/forecasting-bahan', '/gudang/real-pengeluaran-bahan', '/gudang/report-real-pengeluaran-bahan', '/gudang/pembelian-bahan', '/approval-gudang'],
   // Legacy alias: user yg role/menuAccess-nya masih pakai 'Stok' (nama
   // lama sebelum jadi child menu Gudang) tetap dapat akses ke halaman stok.
-  'Stok': ['/stok', '/gudang/forecasting-bahan', '/gudang/real-pengeluaran-bahan', '/gudang/pembelian-bahan', '/approval-gudang'],
+  'Stok': ['/stok', '/gudang/forecasting-bahan', '/gudang/real-pengeluaran-bahan', '/gudang/report-real-pengeluaran-bahan', '/gudang/pembelian-bahan', '/approval-gudang'],
   'Settings': ['/setting'],
   'Master Data': ['/master'],
   // Reseller hrefs juga dipetakan di bawah 'Analisa' supaya menu Reseller
