@@ -506,19 +506,12 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
               <ThFixed rowSpan={2} className="text-left min-w-[180px]">NAMA CUSTOMER</ThFixed>
               <ThFixed rowSpan={2} className="w-16 text-right">QTY</ThFixed>
               <ThFixed rowSpan={2} className="text-left min-w-[120px]">PAKET</ThFixed>
-              {stages.map(s => {
-                const pct = stagePct[s.key];
-                const pctCls = pct == null ? 'text-slate-600' : pct >= 100 ? 'text-emerald-400' : pct >= 80 ? 'text-amber-400' : 'text-rose-400';
-                return (
-                  <th key={s.key} colSpan={2}
-                    className={`text-[10px] font-semibold px-2 py-2 uppercase tracking-wider text-center border-l border-white/[0.08] ${s.type === 'auto' ? 'text-sky-300 bg-sky-500/[0.06]' : 'text-slate-300 bg-white/[0.02]'}`}>
-                    {s.label}{s.type === 'auto' && <span className="block text-[8px] font-normal text-sky-400/70 normal-case">otomatis</span>}
-                    <span className={`block text-[10px] font-bold normal-case ${pctCls}`} title="Ketepatan waktu (terlapor tepat / total terlapor)">
-                      {pct == null ? '–' : `${pct}%`}
-                    </span>
-                  </th>
-                );
-              })}
+              {stages.map(s => (
+                <th key={s.key} colSpan={2}
+                  className={`text-[10px] font-semibold px-2 py-2 uppercase tracking-wider text-center border-l border-white/[0.08] ${s.type === 'auto' ? 'text-sky-300 bg-sky-500/[0.06]' : 'text-slate-300 bg-white/[0.02]'}`}>
+                  {s.label}{s.type === 'auto' && <span className="block text-[8px] font-normal text-sky-400/70 normal-case">otomatis</span>}
+                </th>
+              ))}
               <ThFixed rowSpan={2} className="w-12 text-center">·</ThFixed>
             </tr>
             <tr className="border-b border-white/[0.08]">
@@ -561,7 +554,17 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
               <td className="px-3 py-2.5 text-right text-xs text-slate-300 uppercase tracking-wider">Total Batch {index}</td>
               <td className="px-2 py-2.5 text-right text-emerald-400 tabular-nums">{batch.totalQty.toLocaleString('id-ID')}</td>
               <td className="px-3 py-2.5" />
-              {stages.map(s => <td key={s.key} colSpan={2} className="border-l border-white/[0.06]" />)}
+              {stages.map(s => {
+                const pct = stagePct[s.key];
+                const pctCls = pct == null ? 'text-slate-600' : pct >= 100 ? 'text-emerald-400' : pct >= 80 ? 'text-amber-400' : 'text-rose-400';
+                return (
+                  <td key={s.key} colSpan={2} className="border-l border-white/[0.06] text-center">
+                    <span className={`text-[11px] font-bold ${pctCls}`} title="Ketepatan waktu (terlapor tepat / total terlapor)">
+                      {pct == null ? '–' : `${pct}%`}
+                    </span>
+                  </td>
+                );
+              })}
               <td />
             </tr>
           </tfoot>
