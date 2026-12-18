@@ -366,21 +366,21 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
   const [tanggal, setTanggal] = useState(batch.tanggal);
   const [adding, setAdding] = useState(false);
 
-  // Persentase ketepatan waktu per tahap (batch ini). Denominator = baris yang
-  // SUDAH dilaporkan (done) & punya target (tgl). Tepat = real <= tgl (mirror
+  // Persentase KEGAGALAN (terlambat) per tahap (batch ini). Denominator = baris
+  // yang SUDAH dilaporkan (done) & punya target (tgl). Gagal = real > tgl (mirror
   // logika "late" di ProcCellView). null = belum ada data terlapor → tampil "–".
-  const stagePct = useMemo(() => {
+  const stageFailPct = useMemo(() => {
     const res: Record<string, number | null> = {};
     for (const s of stages) {
-      let done = 0, onTime = 0;
+      let done = 0, late = 0;
       for (const r of batch.rows) {
         const cell = r.proc[s.key];
         if (cell && cell.done && cell.real && cell.tgl) {
           done++;
-          if (cell.real <= cell.tgl) onTime++;
+          if (cell.real > cell.tgl) late++;
         }
       }
-      res[s.key] = done > 0 ? Math.round((onTime / done) * 100) : null;
+      res[s.key] = done > 0 ? Math.round((late / done) * 100) : null;
     }
     return res;
   }, [batch.rows, stages]);
@@ -555,11 +555,12 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
               <td className="px-2 py-2.5 text-right text-emerald-400 tabular-nums">{batch.totalQty.toLocaleString('id-ID')}</td>
               <td className="px-3 py-2.5" />
               {stages.map(s => {
-                const pct = stagePct[s.key];
-                const pctCls = pct == null ? 'text-slate-600' : pct >= 100 ? 'text-emerald-400' : pct >= 80 ? 'text-amber-400' : 'text-rose-400';
+                const pct = stageFailPct[s.key];
+                // Kegagalan: 0% = bagus (hijau), makin tinggi makin merah.
+                const pctCls = pct == null ? 'text-slate-600' : pct <= 0 ? 'text-emerald-400' : pct <= 20 ? 'text-amber-400' : 'text-rose-400';
                 return (
                   <td key={s.key} colSpan={2} className="border-l border-white/[0.06] text-center">
-                    <span className={`text-[11px] font-bold ${pctCls}`} title="Ketepatan waktu (terlapor tepat / total terlapor)">
+                    <span className={`text-[11px] font-bold ${pctCls}`} title="Persentase kegagalan / terlambat (terlapor telat ÷ total terlapor)">
                       {pct == null ? '–' : `${pct}%`}
                     </span>
                   </td>

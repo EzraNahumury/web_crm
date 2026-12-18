@@ -142,7 +142,7 @@ export default function MerchDesignPage() {
                 <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Tarik dari tgl</label>
                 <input type="date" value={syncFrom} max={today} onChange={e => setSyncFrom(e.target.value)} className="bg-[#111827] border border-white/10 text-white text-xs rounded-lg px-2.5 py-2 focus:outline-none focus:border-fuchsia-500/40 date-input" />
               </div>
-              <button onClick={handleSync} disabled={syncing} title="Ambil identitas dari CS Selling (closing Jogja/Solo/RO, bukan revisi), tanggal desain & desainer dari Progress Design, DP Produksi dari bukti TF. Hanya mengisi kolom kosong."
+              <button onClick={handleSync} disabled={syncing} title="Ambil identitas dari CS Selling (closing Jogja/Solo/RO, bukan revisi), tanggal desain & desainer dari Progress Design, Info DP Produksi Dikirim dari tanggal DP Produksi di Rincian Order, DP Produksi Diterima dari bukti bayar yang sudah di-ACC Finance. Hanya mengisi kolom kosong."
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 disabled:opacity-50 px-3 py-2.5 rounded-xl transition-colors shadow-lg shadow-sky-500/20">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
                 {syncing ? 'Menarik...' : 'Tarik dari Sistem'}

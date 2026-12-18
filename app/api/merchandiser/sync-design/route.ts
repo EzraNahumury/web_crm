@@ -7,8 +7,11 @@ import { query, execute, insert } from '@/lib/db';
 //     mulai tanggal `from` (default 12 Okt 2026) sampai hari ini.
 //   - Tgl Desain Awal/Revisi 1-3 + nama Desainer dari progress_design
 //     (dicocokkan per nama customer).
-//   - "DP Produksi Diterima" TIDAK ditarik otomatis (diisi manual oleh
-//     merchandiser sesuai tanggal TF di grup customer).
+//   - "Info DP Produksi Dikirim" dari tanggal DP Produksi di Rincian Order
+//     (order_payments dp_produksi: tanggal || created_at).
+//   - "DP Produksi Diterima" dari tanggal upload bukti bayar DP Produksi
+//     (orders.dp_produksi_bukti_at) HANYA bila sudah di-ACC Finance
+//     (orders.finance_status='APPROVED').
 // Aturan FILL-IF-EMPTY: untuk baris yang sudah ada, hanya mengisi kolom
 // otomatis yang masih KOSONG — tidak pernah menimpa data yang sudah diisi/
 // dibenarkan (identitas, tanggal desain, PIC CS/Sales, feedback, Design Fix,
@@ -20,6 +23,7 @@ export const dynamic = 'force-dynamic';
 type OrderRow = {
   id: number; no_order: string; customer_nama: string | null; customer_phone: string | null;
   tanggal_order: unknown; lead_id: number | null; dp_produksi_bukti_at: string | null;
+  finance_status: string | null;
 };
 type LeadRow = { id: number; nama: string | null };
 type PayRow = { order_id: number; tipe: string; tanggal: unknown; created_at: unknown };
@@ -78,7 +82,7 @@ export async function POST(req: NextRequest) {
     const from = /^\d{4}-\d{2}-\d{2}$/.test(String(body.from || '')) ? String(body.from) : '2026-10-12';
 
     const [orders, leads, pays, prog, existing] = await Promise.all([
-      query<OrderRow>('SELECT id, no_order, customer_nama, customer_phone, tanggal_order, lead_id, dp_produksi_bukti_at FROM `orders`').catch(() => [] as OrderRow[]),
+      query<OrderRow>('SELECT id, no_order, customer_nama, customer_phone, tanggal_order, lead_id, dp_produksi_bukti_at, finance_status FROM `orders`').catch(() => [] as OrderRow[]),
       query<LeadRow>('SELECT id, nama FROM `leads`').catch(() => [] as LeadRow[]),
       query<PayRow>("SELECT order_id, tipe, tanggal, created_at FROM `order_payments` WHERE tipe IN ('dp_desain','dp_produksi')").catch(() => [] as PayRow[]),
       query<ProgRow>('SELECT tanggal, customer, keterangan, input_by FROM `progress_design`').catch(() => [] as ProgRow[]),
@@ -158,12 +162,21 @@ export async function POST(req: NextRequest) {
       const dpDesain = payDate.get(`${o.id}:dp_desain`) || '';
       const dsg = matchDesign(String(o.customer_nama || ''));
 
-      // Nilai otomatis dari sistem. CATATAN PENTING: "DP Produksi Diterima"
-      // SENGAJA TIDAK diisi otomatis — sumber tanggalnya (upload bukti TF /
-      // dp_produksi_bukti_at) sering beda dengan tanggal TF sebenarnya di grup
-      // customer, jadi diisi MANUAL oleh merchandiser. Semua kolom auto di
-      // bawah pun hanya mengisi baris yang masih KOSONG (FILL-IF-EMPTY di
-      // bawah) — tidak pernah menimpa tanggal yang sudah dibenarkan manual.
+      // Dua tanggal DP Produksi (permintaan user 2026-12-18):
+      //   • info_dp_produksi_kirim ← tanggal DP PRODUKSI di Rincian Order
+      //     (order_payments dp_produksi: tanggal || created_at) = saat info /
+      //     invoice DP Produksi dibuat/dikirim. Sama dgn "Tgl" yg tampil di
+      //     bawah DP PRODUKSI pada modal Rincian Order.
+      //   • dp_produksi_diterima ← tanggal upload bukti bayar DP Produksi
+      //     (orders.dp_produksi_bukti_at) TAPI hanya bila SUDAH di-ACC Finance
+      //     (orders.finance_status='APPROVED'). Belum di-acc → kosong.
+      const dpProdKirim = payDate.get(`${o.id}:dp_produksi`) || '';
+      const financeAcc = String(o.finance_status || '').toUpperCase() === 'APPROVED';
+      const dpProdDiterima = financeAcc ? dateOnly(o.dp_produksi_bukti_at) : '';
+
+      // Nilai otomatis dari sistem. Semua kolom auto di bawah hanya mengisi
+      // baris yang masih KOSONG (FILL-IF-EMPTY di bawah) — tidak pernah menimpa
+      // tanggal yang sudah dibenarkan manual oleh merchandiser.
       const auto: Record<string, string> = {
         tgl_dp_design: dpDesain || tglOrder,
         nama_customer: String(o.customer_nama || ''),
@@ -173,6 +186,8 @@ export async function POST(req: NextRequest) {
         rev1_kirim: dsg?.rev1 || '',
         rev2_kirim: dsg?.rev2 || '',
         rev3_kirim: dsg?.rev3 || '',
+        info_dp_produksi_kirim: dpProdKirim,
+        dp_produksi_diterima: dpProdDiterima,
       };
 
       const ex = existByNo.get(no);
@@ -190,7 +205,8 @@ export async function POST(req: NextRequest) {
         // sesuai grup customer) TIDAK PERNAH ditimpa oleh "Tarik dari Sistem".
         // (Sebelumnya kolom otomatis ditimpa nilai sistem terbaru — itulah yang
         // menghapus koreksi manual yang dikeluhkan.) Kolom manual (PIC Sales,
-        // feedback, Design Fix, DP Produksi Diterima, dll) juga tidak disentuh.
+        // feedback, Design Fix, dll) juga tidak disentuh. Info DP Produksi
+        // Dikirim & DP Produksi Diterima kini auto FILL-IF-EMPTY juga.
         const setCols: string[] = [];
         const setVals: unknown[] = [];
         for (const k of Object.keys(auto)) {
