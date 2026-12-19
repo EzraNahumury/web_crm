@@ -14,8 +14,18 @@ const CUSTOMER_VISIBLE_STAGES = new Set([
   'Fabric Cutting',
   'Sewing',
   'Finishing',
+  'QC Final',
+  'Packing',
+  'Barang Jadi - Siap Kirim',
   'Shipment',
 ]);
+
+// Label yang DITAMPILKAN ke customer (nama DB tetap dipakai untuk matching
+// stage & progress). 'Barang Jadi - Siap Kirim' tampil sebagai 'Finished'.
+const CUSTOMER_STAGE_LABEL: Record<string, string> = {
+  'Barang Jadi - Siap Kirim': 'Finished',
+};
+const custLabel = (nama: string) => CUSTOMER_STAGE_LABEL[nama] || nama;
 
 interface WoRow {
   id: number;
@@ -180,10 +190,10 @@ export async function GET(req: NextRequest) {
     } else {
       const activeVisible = visibleStages.find(stageActive);
       if (activeVisible) {
-        currentStageName = activeVisible.nama;
+        currentStageName = custLabel(activeVisible.nama);
       } else {
         const doneVisible = [...visibleStages].reverse().find(stageDone);
-        if (doneVisible) currentStageName = doneVisible.nama;
+        if (doneVisible) currentStageName = custLabel(doneVisible.nama);
       }
     }
 
@@ -202,7 +212,7 @@ export async function GET(req: NextRequest) {
       return {
         id: s.id,
         urutan: i + 1,
-        nama: s.nama,
+        nama: custLabel(s.nama),
         status: stageDone(s) ? 'SELESAI' : (p?.status || 'BELUM'),
         started_at: p?.started_at || null,
         completed_at: completed,
