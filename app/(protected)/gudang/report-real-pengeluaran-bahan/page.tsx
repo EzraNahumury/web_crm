@@ -6,8 +6,8 @@ import PeriodPicker, { monthStartISO, monthEndISO, formatPeriod } from '@/compon
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 type Grouping = 'hari' | 'minggu' | 'bulan';
-type CellItem = { wid: number; no_wo: string; customer: string; phone: string; kota: string; qty: number; dates: string[] };
-type CellDetail = { bahan: string; colLabel: string; items: CellItem[]; total: number };
+type CellItem = { wid: number; no_wo: string; customer: string; phone: string; kota: string; jumlah: number; qty: number; dates: string[] };
+type CellDetail = { bahan: string; colLabel: string; items: CellItem[]; total: number; totalPcs: number };
 
 const MS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
@@ -104,7 +104,7 @@ export default function ReportRealPengeluaranBahanPage() {
   const woInfo = useMemo(() => {
     const ordById = new Map<number, Row>();
     for (const o of ords) ordById.set(Number(o.id), o);
-    const m = new Map<number, { no_wo: string; customer: string; phone: string; kota: string }>();
+    const m = new Map<number, { no_wo: string; customer: string; phone: string; kota: string; jumlah: number }>();
     for (const w of wos) {
       const o = ordById.get(Number(w.order_id));
       m.set(Number(w.id), {
@@ -112,6 +112,7 @@ export default function ReportRealPengeluaranBahanPage() {
         customer: String(w.customer_nama || o?.customer_nama || '-'),
         phone: String(o?.customer_phone || ''),
         kota: String(o?.customer_kabupaten || ''),
+        jumlah: Number(w.jumlah) || 0, // jumlah order (pcs) dari WO
       });
     }
     return m;
@@ -187,11 +188,12 @@ export default function ReportRealPengeluaranBahanPage() {
     const wm = report.cellDetail.get(`${r.key}@@${c.key}`);
     if (!wm || wm.size === 0) return;
     const items: CellItem[] = Array.from(wm.entries()).map(([wid, v]) => {
-      const info = woInfo.get(wid) || { no_wo: '', customer: '-', phone: '', kota: '' };
+      const info = woInfo.get(wid) || { no_wo: '', customer: '-', phone: '', kota: '', jumlah: 0 };
       return { wid, ...info, qty: v.qty, dates: Array.from(v.dates).sort() };
     }).sort((a, b) => b.qty - a.qty);
     const total = items.reduce((s, it) => s + it.qty, 0);
-    setCell({ bahan: r.nama, colLabel: c.label, items, total });
+    const totalPcs = items.reduce((s, it) => s + it.jumlah, 0);
+    setCell({ bahan: r.nama, colLabel: c.label, items, total, totalPcs });
   }
 
   const visibleRows = useMemo(() => {
@@ -471,7 +473,8 @@ function CellDetailModal({ cell, onClose }: { cell: CellDetail; onClose: () => v
             <p className="text-[13px] text-slate-400 mt-0.5">
               Periode <span className="text-emerald-300 font-medium">{cell.colLabel}</span> ·
               <span className="text-white font-semibold"> {cell.items.length}</span> order ·
-              total <span className="text-emerald-300 font-semibold">{fmtNum(cell.total) || 0}</span>
+              <span className="text-sky-300 font-semibold"> {cell.totalPcs.toLocaleString('id-ID')}</span> pcs ·
+              kain <span className="text-emerald-300 font-semibold">{fmtNum(cell.total) || 0}</span>
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-white/[0.05] shrink-0">
@@ -499,7 +502,8 @@ function CellDetailModal({ cell, onClose }: { cell: CellDetail; onClose: () => v
               </div>
               <div className="text-right shrink-0">
                 <div className="text-emerald-400 font-bold tabular-nums text-lg leading-none">{fmtNum(it.qty)}</div>
-                <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-1">qty</div>
+                <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">qty kain</div>
+                {it.jumlah > 0 && <div className="text-[12px] text-sky-300 font-semibold tabular-nums mt-1.5">{it.jumlah.toLocaleString('id-ID')} pcs</div>}
               </div>
             </div>
           ))}
