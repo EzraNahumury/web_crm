@@ -306,6 +306,72 @@ const MENU_HREF_MAP: Record<string, string[]> = {
   'Laporan Deadline': ['/orders/laporan-deadline'],
 };
 
+// Area konten utama dengan scrollbar HORIZONTAL sticky di atas. Di mobile
+// banyak halaman (Produksi, Jadwal PPIC, dll) lebih lebar dari layar; dulu
+// scrollbar-X cuma muncul di dasar <main> jadi user harus scroll ke bawah
+// dulu baru bisa geser samping. Sekarang strip scrollbar dicerminkan di
+// puncak konten (tepat di bawah header) dan auto-sembunyi kalau konten muat
+// — berlaku untuk SEMUA halaman karena dipasang di layout.
+function ContentScroll({ children }: { children: React.ReactNode }) {
+  const topRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  const [overflow, setOverflow] = useState(false);
+  const syncing = useRef(false);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const measure = () => {
+      const sw = body.scrollWidth;
+      const cw = body.clientWidth;
+      setW(sw);
+      setOverflow(sw - cw > 2);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(body);
+    // Konten bisa melebar tanpa body resize (tabel re-render, tab ganti) →
+    // pantau mutasi subtree juga.
+    const mo = new MutationObserver(measure);
+    mo.observe(body, { childList: true, subtree: true, attributes: true });
+    window.addEventListener('resize', measure);
+    // Ukur ulang setelah transisi route selesai paint.
+    const t = setTimeout(measure, 160);
+    return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener('resize', measure); clearTimeout(t); };
+  }, [pathname]);
+
+  const onScroll = (from: 'top' | 'body') => {
+    if (syncing.current) { syncing.current = false; return; }
+    const top = topRef.current, body = bodyRef.current;
+    if (!top || !body) return;
+    syncing.current = true;
+    if (from === 'top') body.scrollLeft = top.scrollLeft;
+    else top.scrollLeft = body.scrollLeft;
+  };
+
+  return (
+    <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+      {/* Scrollbar-X sticky — selalu di puncak konten, tidak perlu scroll turun */}
+      <div
+        ref={topRef}
+        onScroll={() => onScroll('top')}
+        aria-hidden
+        className={`sticky-scrollx overflow-x-auto overflow-y-hidden shrink-0 bg-[var(--sidebar)] ${overflow ? 'border-b border-white/[0.06]' : 'pointer-events-none'}`}
+        style={{ height: overflow ? 12 : 0 }}
+      >
+        <div style={{ width: w, height: 1 }} />
+      </div>
+      <div ref={bodyRef} onScroll={() => onScroll('body')} className="flex-1 overflow-auto">
+        <div className="max-w-[1400px] mx-auto px-6 py-6 animate-fade-in">
+          {children}
+        </div>
+      </div>
+    </main>
+  );
+}
+
 function AdminLayout({ user, logout, children }: {
   user: { username: string; role: Role; nama?: string; menuAccess?: string[] };
   logout: () => Promise<void>;
@@ -557,12 +623,8 @@ function AdminLayout({ user, logout, children }: {
           </div>
         </header>
 
-        {/* Content */}
-        <main className="flex-1 overflow-y-auto">
-          <div className="max-w-[1400px] mx-auto px-6 py-6 animate-fade-in">
-            {children}
-          </div>
-        </main>
+        {/* Content — scrollbar-X sticky di atas (lihat ContentScroll) */}
+        <ContentScroll>{children}</ContentScroll>
       </div>
 
       {changePwOpen && (
