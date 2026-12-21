@@ -219,6 +219,27 @@ export async function GET(req: NextRequest) {
       };
     });
 
+    // Jaga tanggal timeline NAIK monoton untuk customer: sebuah tahap tak boleh
+    // "mulai" / "selesai" lebih awal dari tahap sebelumnya. Mencegah data lintas-
+    // pass (mis. WO pernah sampai Shipment lalu dikembalikan via Partial Finished,
+    // started_at Shipment ketinggalan di tanggal lama) yang bikin "Shipment
+    // dimulai 14 Des" padahal Sewing baru selesai 17 Des. Tanggal selesai tahap
+    // sebelumnya jadi lantai minimum tahap berikutnya.
+    let prevYmd = '';
+    for (const s of stageList) {
+      if (s.completed_at) {
+        let c = ymd(s.completed_at);
+        if (c) {
+          if (prevYmd && c < prevYmd) { c = prevYmd; s.completed_at = c; }
+          if (c > prevYmd) prevYmd = c;
+        }
+      }
+      if (s.started_at) {
+        const st = ymd(s.started_at);
+        if (st && prevYmd && st < prevYmd) s.started_at = prevYmd;
+      }
+    }
+
     // Tgl Selesai = deadline lock (same math as the CRM Deadline Lock
     // board). Reguler = ACC + 21 working days, Express = ACC + N working
     // days, Prioritas = manual orders.deadline_lock. Falls back to
