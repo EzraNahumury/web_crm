@@ -388,11 +388,32 @@ export default function ProduksiPage() {
         if (lastSelesaiIdx >= 0 && lastSelesaiIdx + 1 < woProgress.length) {
           const nextRow = woProgress[lastSelesaiIdx + 1];
           if (String(nextRow.status || '').toUpperCase() === 'BELUM') {
-            try {
-              await dbUpdate('wo_progress', Number(nextRow.id), { status: 'TERSEDIA' });
-              await dbUpdate('work_orders', Number(wo.id), { current_stage_id: nextRow.stage_id });
-              didRepair = true;
-            } catch (err) { console.warn('sync-forward repair failed:', err); }
+            const nextName = sortedStages.find(s => Number(s.id) === Number(nextRow.stage_id))?.nama;
+            // JANGAN auto-maju ke Shipment. Shipment = tahap final + pemicu
+            // pelunasan, HARUS aksi operator eksplisit ("Selesai & Lanjut").
+            // Repair yang auto-promote ke Shipment inilah penyebab WO (yang
+            // punya gap QC/Packing/Barang Jadi SELESAI dari cascade migrasi
+            // split) tiba-tiba lompat ke Shipment padahal masih finishing.
+            // Gantinya: parkir di 'Barang Jadi - Siap Kirim' (tahap tahan =
+            // barang jadi tapi belum dikirim) dengan reopen stage itu.
+            if (nextName === 'Shipment') {
+              const holdRow = woProgress[lastSelesaiIdx]; // SELESAI terakhir sblm Shipment
+              const holdName = sortedStages.find(s => Number(s.id) === Number(holdRow?.stage_id))?.nama;
+              if (holdRow && holdName === 'Barang Jadi - Siap Kirim') {
+                try {
+                  await dbUpdate('wo_progress', Number(holdRow.id), { status: 'TERSEDIA', completed_at: null });
+                  await dbUpdate('work_orders', Number(wo.id), { current_stage_id: holdRow.stage_id });
+                  didRepair = true;
+                } catch (err) { console.warn('sync-forward repair (parkir Barang Jadi) failed:', err); }
+              }
+              // Kalau tahap tahan tak ada, biarkan apa adanya — jangan paksa Shipment.
+            } else {
+              try {
+                await dbUpdate('wo_progress', Number(nextRow.id), { status: 'TERSEDIA' });
+                await dbUpdate('work_orders', Number(wo.id), { current_stage_id: nextRow.stage_id });
+                didRepair = true;
+              } catch (err) { console.warn('sync-forward repair failed:', err); }
+            }
           }
         }
       }
