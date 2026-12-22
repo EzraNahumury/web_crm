@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useMemo } from 'react';
 import { dbGet } from '@/lib/api-db';
+import { buildAksesorisSet, sumQtyExcludingAksesoris } from '@/lib/qty-aksesoris';
 import PeriodPicker, { monthStartISO, monthEndISO, formatPeriod } from '@/components/PeriodPicker';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,6 +102,8 @@ export default function ReportRealPengeluaranBahanPage() {
   const [details, setDetails] = useState<Row[]>([]);
   const [wos, setWos] = useState<Row[]>([]);
   const [ords, setOrds] = useState<Row[]>([]);
+  const [items, setItems] = useState<Row[]>([]);
+  const [barangCs, setBarangCs] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [cell, setCell] = useState<CellDetail | null>(null); // popup detail per sel
   // Asumsi evaluasi kain (editable, tersimpan di localStorage).
@@ -112,16 +115,23 @@ export default function ReportRealPengeluaranBahanPage() {
   async function fetchData() {
     setLoading(true);
     try {
-      const [h, d, w, o] = await Promise.all([
+      const [h, d, w, o, oi, bcs] = await Promise.all([
         dbGet('wo_pengeluaran').catch(() => []),
         dbGet('wo_pengeluaran_bahan').catch(() => []),
         dbGet('work_orders').catch(() => []),
         dbGet('orders').catch(() => []),
+        // order_items + barang_cs → hitung jumlah order MURNI (buang aksesoris /
+        // baris variable spt FULL KANCING, SAKU, EXPRESS, size 2XL-9XL dll yg
+        // hitung_qty=0). Tanpa ini qty order ketambah baris variable (628 vs 164).
+        dbGet('order_items').catch(() => []),
+        dbGet('barang_cs').catch(() => []),
       ]);
       setHeaders(h);
       setDetails(d);
       setWos(w);
       setOrds(o);
+      setItems(oi);
+      setBarangCs(bcs);
     } catch { /* abaikan */ }
     setLoading(false);
   }
@@ -143,23 +153,46 @@ export default function ReportRealPengeluaranBahanPage() {
     return m;
   }, [headers]);
 
+  // order_id → jumlah order MURNI (jersey asli), buang baris variable/aksesoris
+  // (barang_cs hitung_qty=0). Sama persis dgn perhitungan di menu Produksi /
+  // Work Orders, biar qty konsisten. Tanpa ini baris FULL KANCING/SAKU/EXPRESS/
+  // size kehitung → qty membengkak (mis. 628 padahal jersey asli 164).
+  const qtyByOrder = useMemo(() => {
+    const aksSet = buildAksesorisSet(barangCs);
+    const byOrder: Record<number, Row[]> = {};
+    for (const it of items) {
+      const oid = Number(it.order_id);
+      if (!oid) continue;
+      (byOrder[oid] ||= []).push(it);
+    }
+    const out: Record<number, number> = {};
+    for (const oid of Object.keys(byOrder).map(Number)) {
+      out[oid] = sumQtyExcludingAksesoris(byOrder[oid], aksSet);
+    }
+    return out;
+  }, [items, barangCs]);
+
   // work_order_id → info customer (no_wo + nama + no HP + kota + jumlah order).
   const woInfo = useMemo(() => {
     const ordById = new Map<number, Row>();
     for (const o of ords) ordById.set(Number(o.id), o);
     const m = new Map<number, { no_wo: string; customer: string; phone: string; kota: string; jumlah: number }>();
     for (const w of wos) {
-      const o = ordById.get(Number(w.order_id));
+      const oid = Number(w.order_id);
+      const o = ordById.get(oid);
+      // Jumlah murni dari order_items (exclude aksesoris); fallback work_orders.jumlah
+      // kalau order tsb tak punya baris order_items (WO manual lama).
+      const jumlah = qtyByOrder[oid] !== undefined ? qtyByOrder[oid] : (Number(w.jumlah) || 0);
       m.set(Number(w.id), {
         no_wo: String(w.no_wo || ''),
         customer: String(w.customer_nama || o?.customer_nama || '-'),
         phone: String(o?.customer_phone || ''),
         kota: String(o?.customer_kabupaten || ''),
-        jumlah: Number(w.jumlah) || 0, // jumlah order (pcs) dari WO
+        jumlah,
       });
     }
     return m;
-  }, [wos, ords]);
+  }, [wos, ords, qtyByOrder]);
 
   // Bangun matrix (baris = bahan, kolom = periode) untuk SATU subset detail.
   // Dipakai 3× (kain / aksesoris / material) supaya tiap kategori terbagi
