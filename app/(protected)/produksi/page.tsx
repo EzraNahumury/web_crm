@@ -19,8 +19,9 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
-// Only this account gets the "Kembalikan" (roll back a stage) button.
-// Gated by email straight off the session so it works without re-login.
+// Tombol "Kembalikan" (rollback tahap) tampil untuk akun full-access
+// (admin/super admin, isFullAccess) ATAU akun di bawah ini. Dipertahankan
+// sebagai fallback supaya akun lama tetap dapat tombolnya tanpa re-login.
 const ROLLBACK_EMAIL = 'admin@gmail.com';
 
 // Stages shown in the produksi tabs, ordered exactly as the flow runs.
@@ -101,6 +102,11 @@ export default function ProduksiPage() {
   const [pelunasanUploading, setPelunasanUploading] = useState(false);
   const [pelunasanSaving, setPelunasanSaving] = useState(false);
   const [pelunasanDragOver, setPelunasanDragOver] = useState(false);
+
+  // Rollback multi-tahap (admin): kembalikan WO ke tahap lebih awal mana saja
+  // (mis. WO yang terlanjur salah di Shipment → Packing).
+  const [rollbackItem, setRollbackItem] = useState<Row | null>(null);
+  const [rollbackTarget, setRollbackTarget] = useState('');
 
   function makeInitialRejectRows(): RejectRow[] {
     return GUDANG_FORM_ITEMS.map(it => ({
@@ -905,29 +911,49 @@ export default function ProduksiPage() {
     } catch (e) { toast.error('Gagal', String(e)); }
   }
 
-  // Super-admin-only: roll a WO back to the previous stage. Fixes accidental
-  // "Selesai & Lanjut" clicks on work that wasn't actually finished. Reopens
-  // the previous stage (TERSEDIA, timestamps cleared) and resets the current
-  // stage to BELUM. Does not restore deducted stock — that's a physical action.
-  async function handleKembalikan(progressRow: Row) {
-    const idx = stages.findIndex((s: Row) => s.id === progressRow.stage_id);
+  // Admin: kembalikan WO ke tahap lebih awal MANA SAJA (bukan cuma 1 langkah).
+  // Dipakai mis. buat WO yang terlanjur salah di Shipment → dikembalikan ke
+  // Packing. Buka modal pemilih tahap tujuan (default 'Packing' bila lebih
+  // awal). Tidak memulihkan stok yang sudah dipotong (itu aksi fisik gudang).
+  function openRollbackModal(item: Row) {
+    const idx = stages.findIndex((s: Row) => s.id === item.stage_id);
     if (idx <= 0) { toast.error('Tidak Bisa', 'Sudah di tahap pertama, tidak ada tahap sebelumnya.'); return; }
-    const prevStage = stages[idx - 1];
-    const yes = await toast.confirm({
-      title: 'Kembalikan ke Tahap Sebelumnya?',
-      message: `WO ${progressRow.wo?.no_wo || ''} akan dikembalikan dari ${activeStage} ke ${prevStage.nama}.`,
-      type: 'warning',
-      confirmText: 'Ya, Kembalikan',
-    });
-    if (!yes) return;
+    const packingIdx = stages.findIndex((s: Row) => String(s.nama) === 'Packing');
+    const def = (packingIdx >= 0 && packingIdx < idx) ? 'Packing' : String(stages[idx - 1].nama);
+    setRollbackTarget(def);
+    setRollbackItem(item);
+  }
+
+  async function handleRollbackTo(progressRow: Row, targetName: string) {
+    const curIdx = stages.findIndex((s: Row) => s.id === progressRow.stage_id);
+    const targetIdx = stages.findIndex((s: Row) => String(s.nama) === targetName);
+    if (targetIdx < 0 || curIdx < 0 || targetIdx >= curIdx) {
+      toast.error('Tidak Bisa', 'Tahap tujuan harus lebih awal dari tahap sekarang.');
+      return;
+    }
     try {
-      const prevProgress = progress.find((p: Row) => p.work_order_id === progressRow.work_order_id && p.stage_id === prevStage.id);
-      if (prevProgress) {
-        await dbUpdate('wo_progress', prevProgress.id, { status: 'TERSEDIA', completed_at: null });
+      // Tahap tujuan → TERSEDIA (reopen); semua tahap SETELAHnya s/d tahap
+      // sekarang → BELUM (reset timestamp). Tahap sebelum tujuan tak disentuh.
+      for (let i = targetIdx; i <= curIdx; i++) {
+        const st = stages[i];
+        const pr = progress.find((p: Row) => p.work_order_id === progressRow.work_order_id && p.stage_id === st.id);
+        if (i === targetIdx) {
+          if (pr) await dbUpdate('wo_progress', pr.id, { status: 'TERSEDIA', completed_at: null });
+          else await dbCreate('wo_progress', { work_order_id: progressRow.work_order_id, stage_id: st.id, status: 'TERSEDIA' });
+        } else if (pr) {
+          await dbUpdate('wo_progress', pr.id, { status: 'BELUM', started_at: null, completed_at: null });
+        }
       }
-      await dbUpdate('wo_progress', progressRow.id, { status: 'BELUM', started_at: null, completed_at: null });
-      await dbUpdate('work_orders', progressRow.work_order_id, { current_stage_id: prevStage.id, status: 'PROSES_PRODUKSI' });
-      toast.success('Dikembalikan', `WO dikembalikan ke ${prevStage.nama}.`);
+      // WO balik ke produksi → status PROSES, bersihkan tanda finished supaya
+      // deadline jalan lagi & tombol Partial/Full Finished muncul lagi nanti.
+      await dbUpdate('work_orders', progressRow.work_order_id, {
+        current_stage_id: stages[targetIdx].id,
+        status: 'PROSES_PRODUKSI',
+        finished_partial_at: null,
+        finished_full_at: null,
+      });
+      toast.success('Dikembalikan', `WO ${progressRow.wo?.no_wo || ''} dikembalikan ke ${targetName}.`);
+      setRollbackItem(null);
       await fetchData();
     } catch (e) { toast.error('Gagal', String(e)); }
   }
@@ -1534,10 +1560,10 @@ export default function ProduksiPage() {
                   )}
                   {activeStageCanManage || isFullAccess ? (
                   <>
-                    {user?.username === ROLLBACK_EMAIL && stages.findIndex((s: Row) => s.id === item.stage_id) > 0 && (
-                      <button onClick={() => handleKembalikan(item)}
+                    {(isFullAccess || user?.username === ROLLBACK_EMAIL) && stages.findIndex((s: Row) => s.id === item.stage_id) > 0 && (
+                      <button onClick={() => openRollbackModal(item)}
                         className="text-xs font-medium text-amber-400 border border-amber-500/20 bg-amber-500/10 px-3 py-1.5 rounded-lg hover:bg-amber-500/20 transition-colors flex items-center gap-1.5"
-                        title="Kembalikan ke tahap sebelumnya">
+                        title="Kembalikan WO ke tahap lebih awal (mis. ke Packing)">
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" /></svg>
                         Kembalikan
                       </button>
@@ -1593,6 +1619,45 @@ export default function ProduksiPage() {
           )}
         </div>
       </div>
+
+      {rollbackItem && (() => {
+        const curIdx = stages.findIndex((s: Row) => s.id === rollbackItem.stage_id);
+        const earlier = curIdx > 0 ? stages.slice(0, curIdx) : [];
+        const curName = stages[curIdx]?.nama || '';
+        return (
+          <>
+            <div className="fixed inset-0 bg-black/50 z-40" onClick={() => setRollbackItem(null)} />
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setRollbackItem(null)}>
+              <div className="w-full max-w-md bg-[#111827] border border-white/[0.08] rounded-xl shadow-2xl shadow-black/50" onClick={e => e.stopPropagation()}>
+                <div className="px-5 py-4 border-b border-white/[0.06]">
+                  <h3 className="text-base font-bold text-white">Kembalikan WO</h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    {rollbackItem.wo?.no_wo || 'WO'} · {rollbackItem.wo?.customer_nama || ''} — sekarang di <strong className="text-amber-300">{curName}</strong>.
+                  </p>
+                </div>
+                <div className="p-5 space-y-3">
+                  <label className="block">
+                    <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Kembalikan ke tahap</span>
+                    <select value={rollbackTarget} onChange={e => setRollbackTarget(e.target.value)}
+                      className="w-full h-10 rounded-lg bg-[#0d1117] border border-white/10 text-sm text-white px-3 focus:outline-none focus:border-amber-500/40">
+                      {earlier.map((s: Row) => <option key={s.id} value={String(s.nama)}>{String(s.nama)}</option>)}
+                    </select>
+                  </label>
+                  <p className="text-[12px] text-amber-300/80 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2 leading-relaxed">
+                    Tahap <strong>{rollbackTarget}</strong> dibuka lagi (TERSEDIA). Semua tahap setelahnya s/d {curName} di-reset. Tanda finished dibersihkan. Stok yang terlanjur dipotong TIDAK dikembalikan otomatis.
+                  </p>
+                </div>
+                <div className="px-5 py-4 border-t border-white/[0.06] flex justify-end gap-2">
+                  <button onClick={() => setRollbackItem(null)}
+                    className="px-4 py-2 rounded-lg border border-white/10 text-sm text-slate-300 hover:bg-white/[0.04]">Batal</button>
+                  <button onClick={() => handleRollbackTo(rollbackItem, rollbackTarget)}
+                    className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold">Ya, Kembalikan</button>
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      })()}
 
       {rejectItem && (
         <>
