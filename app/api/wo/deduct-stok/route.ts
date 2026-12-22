@@ -12,6 +12,15 @@ type GudangRow = {
 type BarangRow = { id: number; nama: string };
 type StokRow = { id: number; qty: number };
 
+// Alias stok: beberapa nama kain hanya penamaan beda tapi stok fisiknya sama.
+// Mis. "BRAZIL PUTIH CELANA" (dinamai sendiri biar yield celana tidak
+// tercampur) memakai stok "BRAZIL PUTIH". Nama di-alias ke target SEBELUM
+// resolusi barang_id, menimpa barang_id bawaan row, supaya pengurangan stok
+// jatuh ke barang fisik yang benar & Fabric Cutting tidak ke-blok.
+const STOK_ALIAS: Record<string, string> = {
+  'BRAZIL PUTIH CELANA': 'BRAZIL PUTIH',
+};
+
 /**
  * Auto-deduct stok berdasarkan wo_permintaan_gudang ketika tahap
  * "Fabric Cutting" diselesaikan.
@@ -46,7 +55,19 @@ export async function POST(req: NextRequest) {
     type Resolved = { row: GudangRow; barangId: number | null };
     const resolved: Resolved[] = [];
     for (const row of rows) {
-      let barangId = row.barang_id;
+      let barangId: number | null = null;
+      // 1) Alias nama → barang fisik target (menimpa barang_id bawaan row).
+      const aliasTarget = STOK_ALIAS[String(row.bahan || '').trim().toUpperCase()];
+      if (aliasTarget) {
+        const b = await queryOne<BarangRow>(
+          'SELECT id FROM barang WHERE LOWER(nama) = LOWER(?) LIMIT 1',
+          [aliasTarget]
+        );
+        if (b) barangId = b.id;
+      }
+      // 2) barang_id bawaan row (kalau bukan alias / alias tak ketemu).
+      if (!barangId) barangId = row.barang_id;
+      // 3) Lookup dari nama bahan sendiri.
       if (!barangId) {
         const b = await queryOne<BarangRow>(
           'SELECT id FROM barang WHERE LOWER(nama) = LOWER(?) LIMIT 1',

@@ -2368,6 +2368,19 @@ const MIGRATIONS: Migration[] = [
       "ALTER TABLE `customer_followup` ADD COLUMN `temperatur` VARCHAR(10) NULL AFTER `customer_nama`",
     ],
   },
+  {
+    // Tambah master barang "BRAZIL PUTIH CELANA" — kain celana printing dibuat
+    // penamaan sendiri biar tidak tercampur dgn "BRAZIL PUTIH FINISH/NYARUNG"
+    // saat hitung yield. Stok fisiknya tetap BRAZIL PUTIH (lihat alias di
+    // app/api/wo/deduct-stok/route.ts), jadi penyelesaian Fabric Cutting tidak
+    // ke-blok. Idempotent: hanya insert kalau belum ada.
+    name: '117_barang_brazil_putih_celana',
+    up: [
+      "INSERT INTO `barang` (`kode_barang`, `nama`, `letak`) " +
+        "SELECT 'BB50C', 'BRAZIL PUTIH CELANA', 'Gudang Ayres' FROM DUAL " +
+        "WHERE NOT EXISTS (SELECT 1 FROM `barang` WHERE LOWER(`nama`) = 'brazil putih celana')",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {
