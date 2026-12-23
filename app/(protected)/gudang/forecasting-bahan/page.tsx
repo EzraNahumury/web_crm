@@ -469,6 +469,23 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
     [forecastBahan, woIds],
   );
 
+  // Total PCS order per WO (qty murni = exclude aksesoris, sudah dihitung di
+  // mapWo halaman utama). Dipakai buat tampilkan total pcs di rekap — gudang
+  // bisa lihat berapa pcs total yang di-forecast, bukan cuma total kain.
+  const pcsByWo = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const w of wos) m.set(Number(w.id), Number(w.qty) || 0);
+    return m;
+  }, [wos]);
+  // Jumlahkan pcs dari WO yang muncul di sekumpulan baris detail (distinct WO).
+  const pcsOfRows = useMemo(() => (rows: Row[]): number => {
+    const ids = new Set(rows.map(r => Number(r.work_order_id)));
+    let s = 0;
+    for (const id of ids) s += pcsByWo.get(id) || 0;
+    return s;
+  }, [pcsByWo]);
+  const totalPcs = useMemo(() => pcsOfRows(detailRows), [pcsOfRows, detailRows]);
+
   const aggregate = useMemo(() => (rows: Row[]): RekapAgg[] => {
     const m = new Map<string, { label: string; bahan: string; warna: string; total: number; satuan: string; woSet: Set<number> }>();
     for (const r of rows) {
@@ -503,8 +520,9 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
         date,
         aggs: aggregate(rows),
         woCount: new Set(rows.map(r => Number(r.work_order_id))).size,
+        pcs: pcsOfRows(rows),
       }));
-  }, [aggregate, detailRows, forecastAtByWo]);
+  }, [aggregate, detailRows, forecastAtByWo, pcsOfRows]);
 
   const rangeLabel = (tglFrom || tglTo)
     ? `${tglFrom ? fmtDate(tglFrom) : '…'} s/d ${tglTo ? fmtDate(tglTo) : '…'}`
@@ -521,20 +539,22 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
       const headerStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '2563EB' } }, alignment: { horizontal: 'center', vertical: 'center' } };
       const wb = XLSX.utils.book_new();
 
-      // Sheet 1: Total
+      // Sheet 1: Total (+ baris ringkasan total pcs order di bawah)
       const tot: (string | number)[][] = [['Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO']];
       for (const a of totalAgg) tot.push([a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount]);
+      tot.push(['', '', '', '', '']);
+      tot.push(['TOTAL ORDER (PCS)', '', totalPcs, '', '']);
       const ws1 = XLSX.utils.aoa_to_sheet(tot);
       for (let c = 0; c < tot[0].length; c++) { const ad = XLSX.utils.encode_cell({ r: 0, c }); if (ws1[ad]) ws1[ad].s = headerStyle; }
       ws1['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }];
       XLSX.utils.book_append_sheet(wb, ws1, 'Rekap Total');
 
-      // Sheet 2: Per Tanggal Input
-      const per: (string | number)[][] = [['Tanggal Input', 'Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO']];
-      for (const d of harian) for (const a of d.aggs) per.push([d.date, a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount]);
+      // Sheet 2: Per Tanggal Input (+ kolom PCS order per tanggal)
+      const per: (string | number)[][] = [['Tanggal Input', 'Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO', 'PCS Order (tgl)']];
+      for (const d of harian) for (const a of d.aggs) per.push([d.date, a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount, d.pcs]);
       const ws2 = XLSX.utils.aoa_to_sheet(per);
       for (let c = 0; c < per[0].length; c++) { const ad = XLSX.utils.encode_cell({ r: 0, c }); if (ws2[ad]) ws2[ad].s = headerStyle; }
-      ws2['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }];
+      ws2['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 14 }];
       XLSX.utils.book_append_sheet(wb, ws2, 'Per Tanggal Input');
 
       XLSX.writeFile(wb, `rekap-forecast-bahan-${todayISO()}.xlsx`);
@@ -553,7 +573,7 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-white">Rekap Kebutuhan Bahan (Forecast)</h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Total bahan dari <span className="text-white font-semibold">{woIds.size}</span> WO · <span className="text-emerald-300">{rangeLabel}</span>
+              Total bahan dari <span className="text-white font-semibold">{woIds.size}</span> WO · <span className="text-sky-300 font-semibold">{totalPcs.toLocaleString('id-ID')}</span> pcs order · <span className="text-emerald-300">{rangeLabel}</span>
             </p>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-white/[0.05] transition-colors shrink-0" title="Tutup (Esc)">
@@ -590,7 +610,7 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
               </p>
             </div>
           ) : tab === 'total' ? (
-            <RekapTable aggs={totalAgg} qtyStr={qtyStr} />
+            <RekapTable aggs={totalAgg} qtyStr={qtyStr} totalPcs={totalPcs} />
           ) : (
             <div className="space-y-5">
               {harian.map(d => (
@@ -599,9 +619,9 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
                     <span className="text-[11px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
                       {d.date === '—' ? 'Tanpa tanggal' : fmtDate(d.date)}
                     </span>
-                    <span className="text-[11px] text-slate-500">{d.woCount} WO · {d.aggs.length} bahan</span>
+                    <span className="text-[11px] text-slate-500">{d.woCount} WO · <span className="text-sky-300 font-semibold">{d.pcs.toLocaleString('id-ID')}</span> pcs · {d.aggs.length} bahan</span>
                   </div>
-                  <RekapTable aggs={d.aggs} qtyStr={qtyStr} />
+                  <RekapTable aggs={d.aggs} qtyStr={qtyStr} totalPcs={d.pcs} />
                 </div>
               ))}
             </div>
@@ -618,7 +638,7 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
   );
 }
 
-function RekapTable({ aggs, qtyStr }: { aggs: RekapAgg[]; qtyStr: (n: number) => string }) {
+function RekapTable({ aggs, qtyStr, totalPcs }: { aggs: RekapAgg[]; qtyStr: (n: number) => string; totalPcs?: number }) {
   const grand = aggs.reduce((s, a) => s + a.total, 0);
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-hidden">
@@ -648,7 +668,10 @@ function RekapTable({ aggs, qtyStr }: { aggs: RekapAgg[]; qtyStr: (n: number) =>
         </tbody>
         <tfoot>
           <tr className="bg-white/[0.02] border-t border-white/[0.08]">
-            <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-semibold text-slate-400">Total jenis bahan: {aggs.length}</td>
+            <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-semibold text-slate-400">
+              Total jenis bahan: {aggs.length}
+              {totalPcs !== undefined && <span className="text-sky-300"> · {totalPcs.toLocaleString('id-ID')} pcs order</span>}
+            </td>
             <td className="px-4 py-2.5 text-right text-emerald-200 font-bold tabular-nums">{qtyStr(grand)}</td>
             <td className="px-4 py-2.5" />
           </tr>
