@@ -306,102 +306,20 @@ const MENU_HREF_MAP: Record<string, string[]> = {
   'Laporan Deadline': ['/orders/laporan-deadline'],
 };
 
-// Area konten utama dengan scrollbar HORIZONTAL yang SELALU nempel di dasar
-// window — mirip scrollbar vertical yang selalu ada di kanan. Di mobile banyak
-// halaman (Produksi, Jadwal PPIC, dll) lebih lebar dari layar. Strip scrollbar
-// dipasang sebagai anak TERAKHIR <main> (yang tingginya se-viewport), jadi dia
-// duduk di dasar viewport secara in-flow (reserve ruang, tidak menimpa konten)
-// dan auto-sembunyi kalau konten muat. Body di-set overflow-x-hidden supaya
-// tidak ada scrollbar-X native ganda; geser horizontal lewat strip ini atau
-// wheel/trackpad (di-handle manual). Berlaku SEMUA halaman (dipasang di layout).
+// Area konten utama. <main> dibuat setinggi viewport (flex-1 di dalam kolom
+// setinggi layar; header shrink-0 di atasnya) dan overflow-auto, sehingga
+// scrollbar NATIVE-nya — vertical di kanan DAN horizontal di dasar — selalu
+// duduk di tepi window, bukan di dasar konten. Jadi kalau sebuah halaman lebih
+// lebar dari layar, scrollbar horizontal langsung muncul di bawah window
+// (seperti scrollbar vertical), tanpa perlu scroll konten ke bawah dulu.
+// Catatan: halaman yang membungkus tabel lebar dalam div overflow-x-auto
+// sendiri (mis. Jadwal PPIC per-card) punya scrollbar DI DALAM area itu — body
+// tidak ikut melebar, jadi scrollbar window ini tidak muncul di halaman tsb.
 function ContentScroll({ children }: { children: React.ReactNode }) {
-  const barRef = useRef<HTMLDivElement>(null);
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(0);   // lebar konten penuh (scrollWidth)
-  const [cw, setCw] = useState(0); // lebar area tampak (clientWidth, exclude gutter vertical)
-  const [overflow, setOverflow] = useState(false);
-  const pathname = usePathname();
-
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (!body) return;
-    const measure = () => {
-      const sw = body.scrollWidth;
-      const c = body.clientWidth;
-      setW(sw);
-      setCw(c);
-      setOverflow(sw - c > 2);
-      // Jaga strip selaras dengan posisi scroll body saat konten berubah.
-      if (barRef.current && barRef.current.scrollLeft !== body.scrollLeft) {
-        barRef.current.scrollLeft = body.scrollLeft;
-      }
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(body);
-    // Konten bisa melebar tanpa body resize (tabel re-render, tab ganti) →
-    // pantau mutasi subtree juga.
-    const mo = new MutationObserver(measure);
-    mo.observe(body, { childList: true, subtree: true, attributes: true });
-    window.addEventListener('resize', measure);
-    // Body overflow-x-hidden mematikan scroll-X native, jadi terjemahkan
-    // wheel horizontal (deltaX) atau shift+wheel (deltaY) ke scrollLeft manual
-    // supaya trackpad/mouse tetap bisa geser samping. passive:false → bisa
-    // preventDefault; scroll vertikal (deltaY tanpa shift) dibiarkan native.
-    const onWheel = (e: WheelEvent) => {
-      if (body.scrollWidth - body.clientWidth <= 2) return;
-      let dx = 0;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) dx = e.deltaX;
-      else if (e.shiftKey) dx = e.deltaY;
-      if (dx !== 0) {
-        body.scrollLeft += dx;
-        if (barRef.current) barRef.current.scrollLeft = body.scrollLeft;
-        e.preventDefault();
-      }
-    };
-    body.addEventListener('wheel', onWheel, { passive: false });
-    // Ukur ulang setelah transisi route selesai paint.
-    const t = setTimeout(measure, 160);
-    return () => {
-      ro.disconnect();
-      mo.disconnect();
-      window.removeEventListener('resize', measure);
-      body.removeEventListener('wheel', onWheel);
-      clearTimeout(t);
-    };
-  }, [pathname]);
-
-  // Sync 2 arah tanpa flag: set hanya kalau beda → assignment memicu 1 event
-  // scroll balik yang nilainya sudah sama (no-op), jadi tak ada loop/flag macet.
-  const onBarScroll = () => {
-    const bar = barRef.current, body = bodyRef.current;
-    if (!bar || !body) return;
-    if (body.scrollLeft !== bar.scrollLeft) body.scrollLeft = bar.scrollLeft;
-  };
-  const onBodyScroll = () => {
-    const bar = barRef.current, body = bodyRef.current;
-    if (!bar || !body) return;
-    if (bar.scrollLeft !== body.scrollLeft) bar.scrollLeft = body.scrollLeft;
-  };
-
   return (
-    <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-      <div ref={bodyRef} onScroll={onBodyScroll} className="flex-1 overflow-y-auto overflow-x-hidden">
-        <div className="max-w-[1400px] mx-auto px-6 py-6 animate-fade-in">
-          {children}
-        </div>
-      </div>
-      {/* Scrollbar-X selalu nempel di DASAR window (anak terakhir <main> yang
-          tingginya se-viewport). Lebar = cw (sejajar area konten, sisakan gutter
-          scrollbar vertical di kanan). */}
-      <div
-        ref={barRef}
-        onScroll={onBarScroll}
-        aria-hidden
-        className={`sticky-scrollx self-start overflow-x-auto overflow-y-hidden shrink-0 bg-[var(--sidebar)] ${overflow ? 'border-t border-white/[0.06]' : 'pointer-events-none'}`}
-        style={{ width: cw || '100%', height: overflow ? 14 : 0 }}
-      >
-        <div style={{ width: w, height: 1 }} />
+    <main className="flex-1 min-w-0 overflow-auto sticky-scrollx">
+      <div className="max-w-[1400px] mx-auto px-6 py-6 animate-fade-in">
+        {children}
       </div>
     </main>
   );
