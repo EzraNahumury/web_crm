@@ -306,22 +306,190 @@ const MENU_HREF_MAP: Record<string, string[]> = {
   'Laporan Deadline': ['/orders/laporan-deadline'],
 };
 
-// Area konten utama. <main> dibuat setinggi viewport (flex-1 di dalam kolom
-// setinggi layar; header shrink-0 di atasnya) dan overflow-auto, sehingga
-// scrollbar NATIVE-nya — vertical di kanan DAN horizontal di dasar — selalu
-// duduk di tepi window, bukan di dasar konten. Jadi kalau sebuah halaman lebih
-// lebar dari layar, scrollbar horizontal langsung muncul di bawah window
-// (seperti scrollbar vertical), tanpa perlu scroll konten ke bawah dulu.
-// Catatan: halaman yang membungkus tabel lebar dalam div overflow-x-auto
-// sendiri (mis. Jadwal PPIC per-card) punya scrollbar DI DALAM area itu — body
-// tidak ikut melebar, jadi scrollbar window ini tidak muncul di halaman tsb.
+// Area konten utama + scrollbar horizontal GLOBAL yang SELALU nempel di dasar
+// window (seperti scrollbar vertical selalu di kanan) dan berlaku SEMUA halaman.
+//
+// Kenapa tidak cukup scrollbar native: banyak halaman membungkus tabel lebar di
+// dalam div overflow-x-auto sendiri (mis. Jadwal PPIC per-card), jadi <main>
+// tidak ikut melebar dan scrollbar native main tidak muncul. Solusi: 1 strip
+// scrollbar fixed di dasar viewport yang jadi "proxy" — dia mendeteksi scroll
+// container horizontal yang sedang terlihat (termasuk nested) lalu meng-sync
+// posisinya 2 arah. Selalu tampil (overflow-x: scroll → track kosong saat tidak
+// ada yang bisa digeser).
+//
+// Guard anti-bug: applying ref + requestAnimationFrame memutus echo loop saat
+// sync; rescan (querySelectorAll + getComputedStyle, mahal) hanya jalan saat
+// struktur berubah (mutation/resize/route), sedangkan repick (pilih target yang
+// terlihat, murah) jalan saat scroll vertical. main di-set overflow-x-hidden
+// supaya tidak ada scrollbar-X native main yang dobel dengan strip ini.
 function ContentScroll({ children }: { children: React.ReactNode }) {
+  const mainRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLElement | null>(null);
+  const candidatesRef = useRef<HTMLElement[]>([]);
+  const applying = useRef(false);
+  const [spacerW, setSpacerW] = useState(0);
+  const [geo, setGeo] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
+  const pathname = usePathname();
+
+  useEffect(() => {
+    const main = mainRef.current;
+    const bar = barRef.current;
+    if (!main || !bar) return;
+
+    const horizScrollable = (el: HTMLElement) => el.scrollWidth - el.clientWidth > 2;
+
+    // Mahal: kumpulkan semua elemen dalam main yang container scroll horizontal.
+    const rescan = () => {
+      const found: HTMLElement[] = [];
+      for (const el of Array.from(main.querySelectorAll<HTMLElement>('*'))) {
+        if (!horizScrollable(el)) continue;
+        const ox = getComputedStyle(el).overflowX;
+        if (ox !== 'auto' && ox !== 'scroll') continue;
+        found.push(el);
+      }
+      candidatesRef.current = found;
+      repick();
+    };
+
+    // Murah: pilih target yang paling "kelihatan" + punya overflow terbesar,
+    // update geometri strip + lebar spacer (biar proporsi thumb = proporsi target).
+    const repick = () => {
+      const mr = main.getBoundingClientRect();
+      const vh = window.innerHeight;
+      let best: HTMLElement | null = null;
+      let bestOv = 2;
+      for (const el of candidatesRef.current) {
+        const ov = el.scrollWidth - el.clientWidth;
+        if (ov <= 2) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 40) continue;
+        if (r.bottom < mr.top + 8 || r.top > vh - 8) continue; // tidak terlihat vertikal
+        if (ov > bestOv) { bestOv = ov; best = el; }
+      }
+      // main sendiri (overflow level-halaman) ikut dipertimbangkan.
+      const mov = main.scrollWidth - main.clientWidth;
+      if (mov > bestOv) { bestOv = mov; best = main; }
+      targetRef.current = best;
+      const barClient = main.clientWidth;
+      // Set hanya kalau berubah → hindari render + re-sync tiap frame scroll vertical.
+      setGeo(prev => (prev.left === mr.left && prev.width === barClient) ? prev : { left: mr.left, width: barClient });
+      if (best) {
+        setSpacerW(Math.max(barClient + 1, Math.round(barClient * (best.scrollWidth / best.clientWidth))));
+      } else {
+        setSpacerW(0);
+      }
+    };
+
+    // rAF-throttle untuk repick (scroll vertical), timeout-debounce untuk rescan.
+    let repickRaf = 0;
+    const scheduleRepick = () => {
+      if (repickRaf) return;
+      repickRaf = requestAnimationFrame(() => { repickRaf = 0; repick(); });
+    };
+    let rescanT = 0;
+    const scheduleRescan = () => {
+      window.clearTimeout(rescanT);
+      rescanT = window.setTimeout(rescan, 120);
+    };
+
+    const mirrorTargetToBar = () => {
+      if (applying.current) return;
+      const t = targetRef.current;
+      if (!t) return;
+      const bMax = bar.scrollWidth - bar.clientWidth;
+      const tMax = t.scrollWidth - t.clientWidth;
+      if (bMax <= 0 || tMax <= 0) return;
+      applying.current = true;
+      bar.scrollLeft = (t.scrollLeft / tMax) * bMax;
+      requestAnimationFrame(() => { applying.current = false; });
+    };
+
+    // scroll descendant tidak bubble → tangkap di fase capture.
+    const onCaptureScroll = (e: Event) => {
+      const el = e.target as HTMLElement;
+      if (!(el instanceof HTMLElement) || el === bar) return;
+      if (el === main) scheduleRepick();         // scroll vertical → re-pilih target terlihat
+      if (horizScrollable(el)) {
+        if (el !== main) targetRef.current = el;  // adopsi scroller yang digeser user
+        mirrorTargetToBar();
+      }
+    };
+
+    rescan();
+    const ro = new ResizeObserver(scheduleRescan);
+    ro.observe(main);
+    const mo = new MutationObserver(scheduleRescan);
+    mo.observe(main, { childList: true, subtree: true, attributes: true });
+    window.addEventListener('resize', scheduleRescan);
+    main.addEventListener('scroll', onCaptureScroll, true);
+    const t0 = window.setTimeout(rescan, 160); // setelah transisi route paint
+
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      window.removeEventListener('resize', scheduleRescan);
+      main.removeEventListener('scroll', onCaptureScroll, true);
+      if (repickRaf) cancelAnimationFrame(repickRaf);
+      window.clearTimeout(rescanT);
+      window.clearTimeout(t0);
+    };
+  }, [pathname]);
+
+  // Setelah spacer/geo berubah (render baru), selaraskan posisi strip ke target.
+  useEffect(() => {
+    const bar = barRef.current, t = targetRef.current;
+    if (!bar || !t) return;
+    const bMax = bar.scrollWidth - bar.clientWidth;
+    const tMax = t.scrollWidth - t.clientWidth;
+    if (bMax <= 0 || tMax <= 0) return;
+    applying.current = true;
+    bar.scrollLeft = (t.scrollLeft / tMax) * bMax;
+    requestAnimationFrame(() => { applying.current = false; });
+  }, [spacerW, geo]);
+
+  // Drag strip → geser target (ratio, karena lebar strip ≠ lebar target).
+  const onBarScroll = () => {
+    if (applying.current) return;
+    const bar = barRef.current, t = targetRef.current;
+    if (!bar || !t) return;
+    const bMax = bar.scrollWidth - bar.clientWidth;
+    const tMax = t.scrollWidth - t.clientWidth;
+    if (bMax <= 0 || tMax <= 0) return;
+    applying.current = true;
+    t.scrollLeft = (bar.scrollLeft / bMax) * tMax;
+    requestAnimationFrame(() => { applying.current = false; });
+  };
+
   return (
-    <main className="flex-1 min-w-0 overflow-auto sticky-scrollx">
-      <div className="max-w-[1400px] mx-auto px-6 py-6 animate-fade-in">
-        {children}
+    <>
+      <main ref={mainRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
+        <div className="max-w-[1400px] mx-auto px-6 pt-6 pb-10 animate-fade-in">
+          {children}
+        </div>
+      </main>
+      {/* Strip scrollbar-X global — fixed di dasar window, selalu tampil. */}
+      <div
+        ref={barRef}
+        onScroll={onBarScroll}
+        aria-hidden
+        className="sticky-scrollx"
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: geo.left,
+          width: geo.width || '100%',
+          height: 14,
+          overflowX: 'scroll',
+          overflowY: 'hidden',
+          zIndex: 25,
+          background: 'var(--sidebar)',
+          borderTop: '1px solid rgba(255,255,255,0.06)',
+        }}
+      >
+        <div style={{ width: spacerW, height: 1 }} />
       </div>
-    </main>
+    </>
   );
 }
 
