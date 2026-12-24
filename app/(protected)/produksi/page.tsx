@@ -19,10 +19,6 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
 
-// Tombol "Kembalikan" (rollback tahap) tampil untuk akun full-access
-// (admin/super admin, isFullAccess) ATAU akun di bawah ini. Dipertahankan
-// sebagai fallback supaya akun lama tetap dapat tombolnya tanpa re-login.
-const ROLLBACK_EMAIL = 'admin@gmail.com';
 
 // Stages shown in the produksi tabs, ordered exactly as the flow runs.
 // Order + Waiting List → auto-created on order save (WO.wo_confirmed=0).
@@ -1560,7 +1556,10 @@ export default function ProduksiPage() {
                   )}
                   {activeStageCanManage || isFullAccess ? (
                   <>
-                    {(isFullAccess || user?.username === ROLLBACK_EMAIL) && stages.findIndex((s: Row) => s.id === item.stage_id) > 0 && (
+                    {/* Kembalikan tampil utk siapa pun yg bisa manage tahap ini
+                        (sama dgn tombol Selesai/Finished di blok ini) — termasuk
+                        SPV Produksi, bukan cuma full-access. Bukan tahap pertama. */}
+                    {stages.findIndex((s: Row) => s.id === item.stage_id) > 0 && (
                       <button onClick={() => openRollbackModal(item)}
                         className="text-xs font-medium text-amber-400 border border-amber-500/20 bg-amber-500/10 px-3 py-1.5 rounded-lg hover:bg-amber-500/20 transition-colors flex items-center gap-1.5"
                         title="Kembalikan WO ke tahap lebih awal (mis. ke Packing)">
