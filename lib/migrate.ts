@@ -2381,6 +2381,16 @@ const MIGRATIONS: Migration[] = [
         "WHERE NOT EXISTS (SELECT 1 FROM `barang` WHERE LOWER(`nama`) = 'brazil putih celana')",
     ],
   },
+  {
+    // Forecasting bahan KAIN: kuantitas dipisah jadi 2 — `pcs` (jumlah pesanan
+    // customer, buat data Finance di rekap) + `kuantitas` (kg kebutuhan kain,
+    // kolom lama tetap dipakai). Kolom `pcs` baru, default 0. (ADD COLUMN bisa
+    // lempar Duplicate column saat re-run — benign, tetap ditandai applied.)
+    name: '118_wo_forecast_bahan_pcs',
+    up: [
+      "ALTER TABLE `wo_forecast_bahan` ADD COLUMN `pcs` DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER `kuantitas`",
+    ],
+  },
 ];
 
 async function runMigrations(): Promise<void> {

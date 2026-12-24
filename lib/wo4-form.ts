@@ -24,6 +24,9 @@ export const WO4_KAIN_VARIASI_RE = /^KAIN\s+VARIASI\s+\d+$/i;
 export type GudangRow = {
   id: number | null; urutan: number;
   kategori: string; bagian: string; bahan: string; warna: string; kuantitas: number;
+  // Forecasting KAIN only: jumlah pcs pesanan customer (terpisah dari kuantitas
+  // yang = kg kebutuhan kain). Optional — tidak dipakai di WO4 permintaan gudang.
+  pcs?: number;
   isFixed?: boolean;
   // Kalau di-set, row ini bukan data — cuma header pemisah section (KAIN /
   // ACCESSORIS / SIZE) buat visual rapi di UI + PDF. Skip di save.

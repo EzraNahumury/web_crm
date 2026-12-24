@@ -434,7 +434,7 @@ export default function ForecastingBahanPage() {
    Permintaan Vina (gudang): "rekap otomatis per batch/per hari input
    untuk total keseluruhan bahan yang di-forecast".
    ──────────────────────────────────────────────────────────────── */
-type RekapAgg = { label: string; bahan: string; warna: string; total: number; satuan: string; woCount: number };
+type RekapAgg = { label: string; bahan: string; warna: string; total: number; satuan: string; woCount: number; pcsSum: number };
 
 function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: {
   wos: Row[];
@@ -460,12 +460,13 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
     return m;
   }, [wos]);
 
-  // Baris detail yang relevan: WO terfilter, punya bahan, kuantitas > 0.
+  // Baris detail yang relevan: WO terfilter, punya bahan, kuantitas>0 ATAU pcs>0
+  // (kain bisa saja cuma isi pcs tanpa kg, jangan sampai hilang dari rekap).
   const detailRows = useMemo(
     () => forecastBahan.filter(b =>
       woIds.has(Number(b.work_order_id))
       && String(b.bahan || '').trim() !== ''
-      && Number(b.kuantitas) > 0),
+      && (Number(b.kuantitas) > 0 || Number(b.pcs) > 0)),
     [forecastBahan, woIds],
   );
 
@@ -487,21 +488,22 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
   const totalPcs = useMemo(() => pcsOfRows(detailRows), [pcsOfRows, detailRows]);
 
   const aggregate = useMemo(() => (rows: Row[]): RekapAgg[] => {
-    const m = new Map<string, { label: string; bahan: string; warna: string; total: number; satuan: string; woSet: Set<number> }>();
+    const m = new Map<string, { label: string; bahan: string; warna: string; total: number; satuan: string; woSet: Set<number>; pcsSum: number }>();
     for (const r of rows) {
       const bahan = String(r.bahan || '').trim();
       const warna = String(r.warna || '').trim();
       const key = `${bahan.toUpperCase()}|${warna.toUpperCase()}`;
       let a = m.get(key);
       if (!a) {
-        a = { label: warna ? `${bahan} ${warna}` : bahan, bahan, warna, total: 0, satuan: satuanMap[bahan.toUpperCase()] || '', woSet: new Set() };
+        a = { label: warna ? `${bahan} ${warna}` : bahan, bahan, warna, total: 0, satuan: satuanMap[bahan.toUpperCase()] || '', woSet: new Set(), pcsSum: 0 };
         m.set(key, a);
       }
       a.total += Number(r.kuantitas) || 0;
+      a.pcsSum += Number(r.pcs) || 0;
       a.woSet.add(Number(r.work_order_id));
     }
     return Array.from(m.values())
-      .map(a => ({ label: a.label, bahan: a.bahan, warna: a.warna, total: a.total, satuan: a.satuan, woCount: a.woSet.size }))
+      .map(a => ({ label: a.label, bahan: a.bahan, warna: a.warna, total: a.total, satuan: a.satuan, woCount: a.woSet.size, pcsSum: a.pcsSum }))
       .sort((x, y) => y.total - x.total || x.label.localeCompare(y.label));
   }, [satuanMap]);
 
@@ -539,22 +541,25 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
       const headerStyle = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '2563EB' } }, alignment: { horizontal: 'center', vertical: 'center' } };
       const wb = XLSX.utils.book_new();
 
-      // Sheet 1: Total (+ baris ringkasan total pcs order di bawah)
-      const tot: (string | number)[][] = [['Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO']];
-      for (const a of totalAgg) tot.push([a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount]);
-      tot.push(['', '', '', '', '']);
-      tot.push(['TOTAL ORDER (PCS)', '', totalPcs, '', '']);
+      // Sheet 1: Total — kolom Kebutuhan PCS (data Finance) per bahan + baris
+      // ringkasan total pcs order & total kebutuhan pcs di bawah.
+      const totalPcsNeed = totalAgg.reduce((s, a) => s + a.pcsSum, 0);
+      const tot: (string | number)[][] = [['Bahan', 'Warna', 'Kebutuhan PCS', 'Total Kuantitas', 'Satuan', 'Jumlah WO']];
+      for (const a of totalAgg) tot.push([a.bahan, a.warna || '-', a.pcsSum, a.total, a.satuan || '-', a.woCount]);
+      tot.push(['', '', '', '', '', '']);
+      tot.push(['TOTAL KEBUTUHAN (PCS)', '', totalPcsNeed, '', '', '']);
+      tot.push(['TOTAL ORDER (PCS)', '', totalPcs, '', '', '']);
       const ws1 = XLSX.utils.aoa_to_sheet(tot);
       for (let c = 0; c < tot[0].length; c++) { const ad = XLSX.utils.encode_cell({ r: 0, c }); if (ws1[ad]) ws1[ad].s = headerStyle; }
-      ws1['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }];
+      ws1['!cols'] = [{ wch: 28 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 10 }];
       XLSX.utils.book_append_sheet(wb, ws1, 'Rekap Total');
 
-      // Sheet 2: Per Tanggal Input (+ kolom PCS order per tanggal)
-      const per: (string | number)[][] = [['Tanggal Input', 'Bahan', 'Warna', 'Total Kuantitas', 'Satuan', 'Jumlah WO', 'PCS Order (tgl)']];
-      for (const d of harian) for (const a of d.aggs) per.push([d.date, a.bahan, a.warna || '-', a.total, a.satuan || '-', a.woCount, d.pcs]);
+      // Sheet 2: Per Tanggal Input (+ Kebutuhan PCS per bahan + PCS order per tgl)
+      const per: (string | number)[][] = [['Tanggal Input', 'Bahan', 'Warna', 'Kebutuhan PCS', 'Total Kuantitas', 'Satuan', 'Jumlah WO', 'PCS Order (tgl)']];
+      for (const d of harian) for (const a of d.aggs) per.push([d.date, a.bahan, a.warna || '-', a.pcsSum, a.total, a.satuan || '-', a.woCount, d.pcs]);
       const ws2 = XLSX.utils.aoa_to_sheet(per);
       for (let c = 0; c < per[0].length; c++) { const ad = XLSX.utils.encode_cell({ r: 0, c }); if (ws2[ad]) ws2[ad].s = headerStyle; }
-      ws2['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 14 }];
+      ws2['!cols'] = [{ wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 10 }, { wch: 14 }];
       XLSX.utils.book_append_sheet(wb, ws2, 'Per Tanggal Input');
 
       XLSX.writeFile(wb, `rekap-forecast-bahan-${todayISO()}.xlsx`);
@@ -640,6 +645,7 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
 
 function RekapTable({ aggs, qtyStr, totalPcs }: { aggs: RekapAgg[]; qtyStr: (n: number) => string; totalPcs?: number }) {
   const grand = aggs.reduce((s, a) => s + a.total, 0);
+  const grandPcs = aggs.reduce((s, a) => s + a.pcsSum, 0);
   return (
     <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-hidden">
       <table className="w-full text-sm">
@@ -648,6 +654,7 @@ function RekapTable({ aggs, qtyStr, totalPcs }: { aggs: RekapAgg[]; qtyStr: (n: 
             <th className="text-left px-4 py-2.5 w-10">#</th>
             <th className="text-left px-4 py-2.5">Bahan</th>
             <th className="text-left px-4 py-2.5">Warna</th>
+            <th className="text-right px-4 py-2.5" title="Kebutuhan pcs (data Finance)">PCS</th>
             <th className="text-right px-4 py-2.5">Total</th>
             <th className="text-right px-4 py-2.5">WO</th>
           </tr>
@@ -658,6 +665,9 @@ function RekapTable({ aggs, qtyStr, totalPcs }: { aggs: RekapAgg[]; qtyStr: (n: 
               <td className="px-4 py-2.5 text-slate-600 tabular-nums">{i + 1}</td>
               <td className="px-4 py-2.5 text-white font-medium">{a.bahan}</td>
               <td className="px-4 py-2.5 text-slate-400">{a.warna || '—'}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums">
+                {a.pcsSum > 0 ? <span className="text-sky-300 font-semibold">{qtyStr(a.pcsSum)}</span> : <span className="text-slate-600">—</span>}
+              </td>
               <td className="px-4 py-2.5 text-right">
                 <span className="text-emerald-300 font-bold tabular-nums">{qtyStr(a.total)}</span>
                 {a.satuan && <span className="text-slate-500 text-[11px] ml-1">{a.satuan}</span>}
@@ -670,8 +680,9 @@ function RekapTable({ aggs, qtyStr, totalPcs }: { aggs: RekapAgg[]; qtyStr: (n: 
           <tr className="bg-white/[0.02] border-t border-white/[0.08]">
             <td colSpan={3} className="px-4 py-2.5 text-right text-xs font-semibold text-slate-400">
               Total jenis bahan: {aggs.length}
-              {totalPcs !== undefined && <span className="text-sky-300"> · {totalPcs.toLocaleString('id-ID')} pcs order</span>}
+              {totalPcs !== undefined && <span className="text-slate-500"> · {totalPcs.toLocaleString('id-ID')} pcs order</span>}
             </td>
+            <td className="px-4 py-2.5 text-right text-sky-200 font-bold tabular-nums">{grandPcs > 0 ? qtyStr(grandPcs) : '—'}</td>
             <td className="px-4 py-2.5 text-right text-emerald-200 font-bold tabular-nums">{qtyStr(grand)}</td>
             <td className="px-4 py-2.5" />
           </tr>
@@ -850,6 +861,7 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
               bahan: String(r.bahan || ''),
               warna: String(r.warna || ''),
               kuantitas: Number(r.kuantitas) || 0,
+              pcs: Number(r.pcs) || 0,
               isFixed: true,
             }));
           // Restore section headers untuk visual (KAIN/ACCESSORIS/SIZE).
@@ -896,7 +908,7 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
     [barangList],
   );
 
-  function setField(idx: number, field: 'bagian' | 'bahan' | 'warna' | 'kuantitas', val: string | number) {
+  function setField(idx: number, field: 'bagian' | 'bahan' | 'warna' | 'kuantitas' | 'pcs', val: string | number) {
     setRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: val } : r));
   }
 
@@ -956,6 +968,7 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
           bahan: r.bahan || null,
           warna: r.warna || null,
           kuantitas: Number(r.kuantitas) || 0,
+          pcs: Number(r.pcs) || 0,
         });
       }
       toast.success('Tersimpan', 'Forecasting bahan berhasil disimpan.');
@@ -1022,7 +1035,8 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
                     <th className="border border-white/10 px-2 py-2 min-w-[160px]" style={{ color: '#0f172a' }}>ITEM</th>
                     <th className="border border-white/10 px-2 py-2 min-w-[200px]" style={{ color: '#0f172a' }}>BAHAN</th>
                     <th className="border border-white/10 px-2 py-2 min-w-[100px]" style={{ color: '#0f172a' }}>WARNA</th>
-                    <th className="border border-white/10 px-2 py-2 w-28" style={{ color: '#0f172a' }}>KUANTITAS</th>
+                    <th className="border border-white/10 px-2 py-2 w-24" style={{ color: '#0f172a' }} title="Jumlah pcs pesanan customer (khusus KAIN)">PCS</th>
+                    <th className="border border-white/10 px-2 py-2 w-28" style={{ color: '#0f172a' }} title="KAIN: kg kebutuhan kain · lainnya: jumlah">KUANTITAS</th>
                     <th className="border border-white/10 px-2 py-2 w-32" style={{ color: '#0f172a' }}>STOK</th>
                     <th className="border border-white/10 px-2 py-2 w-12" style={{ color: '#0f172a' }}>AKSI</th>
                   </tr>
@@ -1036,7 +1050,7 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
                         currentSection = r.sectionHeader;
                         return (
                           <tr key={i}>
-                            <td colSpan={7} className="border border-white/10 px-3 py-2 text-center font-extrabold text-[13px] tracking-wider" style={{ background: '#fde68a', color: '#0f172a' }}>
+                            <td colSpan={8} className="border border-white/10 px-3 py-2 text-center font-extrabold text-[13px] tracking-wider" style={{ background: '#fde68a', color: '#0f172a' }}>
                               {r.sectionHeader}
                             </td>
                           </tr>
@@ -1082,6 +1096,18 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
                               className="w-full bg-transparent text-white text-xs px-2 py-1 focus:bg-white/[0.05] focus:outline-none rounded"
                               placeholder="Warna..."
                             />
+                          </td>
+                          <td className="border border-white/10 p-1">
+                            {currentSection === 'KAIN' ? (
+                              <DecimalInput
+                                value={Number(r.pcs) || 0}
+                                onChange={v => setField(i, 'pcs', v)}
+                                className="w-full bg-transparent text-right tabular-nums text-xs px-2 py-1 text-sky-300 focus:bg-white/[0.05] focus:outline-none rounded"
+                                placeholder="0"
+                              />
+                            ) : (
+                              <div className="text-center text-slate-600">—</div>
+                            )}
                           </td>
                           <td className="border border-white/10 p-1">
                             <DecimalInput
