@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { dbGet, dbUpdate } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
+import { Floating } from '@/lib/floating';
 import {
   DESIGN_STAGE_ORDER,
   DESIGN_STAGE_LABELS,
@@ -406,7 +407,7 @@ export default function AntrianDesignPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-fuchsia-500/[0.14] via-pink-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-fuchsia-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-fuchsia-500/25 to-fuchsia-500/5 border border-fuchsia-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-fuchsia-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -523,8 +524,9 @@ export default function AntrianDesignPage() {
       </div>
 
       {/* Antrian section */}
-      <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-6 space-y-4">
-        <div className="flex items-center gap-3">
+      <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-4 sm:p-6 space-y-4">
+        <div className="title-row [--title-basis:14rem]">
+          <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-fuchsia-500/10 grid place-items-center shrink-0">
             <svg className="w-5 h-5 text-fuchsia-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -549,7 +551,8 @@ export default function AntrianDesignPage() {
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          </div>
+          <div className="flex items-center gap-2">
             <SortDropdown value={sortMode} onChange={setSortMode} />
             {activeLateCount > 0 && (
               <div
@@ -602,7 +605,7 @@ export default function AntrianDesignPage() {
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-white/[0.04] -mx-6">
+          <div className="divide-y divide-white/[0.04] -mx-4 sm:-mx-6">
             {activeOrders.map(o => (
               <OrderCard
                 key={o.id}
@@ -724,8 +727,8 @@ function SortDropdown({ value, onChange }: {
     const onClick = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('pointerdown', onClick);
+    return () => document.removeEventListener('pointerdown', onClick);
   }, [open]);
   const labels: Record<typeof value, string> = {
     deadline: 'Deadline Terdekat',
@@ -738,7 +741,7 @@ function SortDropdown({ value, onChange }: {
     { key: 'oldest', label: 'Terlama Dulu', desc: 'Tanggal order paling lama di atas' },
   ];
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef}>
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -754,7 +757,8 @@ function SortDropdown({ value, onChange }: {
         </svg>
       </button>
       {open && (
-        <div className="absolute z-30 mt-1 right-0 w-64 bg-[#0d1117] border border-white/10 rounded-lg shadow-xl overflow-hidden">
+        <Floating anchor={wrapRef} align="right">
+        <div className="w-64 bg-[#0d1117] border border-white/10 rounded-lg shadow-xl overflow-hidden">
           {opts.map(o => (
             <button
               key={o.key}
@@ -774,6 +778,7 @@ function SortDropdown({ value, onChange }: {
             </button>
           ))}
         </div>
+        </Floating>
       )}
     </div>
   );
@@ -910,9 +915,9 @@ function OrderCard({
       {isWarnLate && (
         <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r-full bg-amber-500" />
       )}
-      <div className="flex items-start justify-between gap-4 flex-wrap">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-3 flex-wrap">
+      <div className="flex items-start justify-between gap-x-4 gap-y-3 flex-wrap">
+        <div className="min-w-0 grow basis-64">
+          <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap">
             <span className="text-sm font-semibold text-fuchsia-300 whitespace-nowrap">{order.no_order}</span>
             <span className={`text-sm font-semibold ${isDangerLate ? 'text-red-100' : 'text-white'}`}>{order.customer_nama || '(Tanpa nama)'}</span>
 
@@ -921,7 +926,7 @@ function OrderCard({
                 type="button"
                 onClick={onEditSlaNote}
                 title={`Target final ${fmtDateLabel(targetSelesaiFinal)} — sudah lewat. Klik untuk isi/edit keterangan.`}
-                className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-red-500/50 text-white bg-red-500/40 hover:bg-red-500/60 transition-colors whitespace-nowrap cursor-pointer"
+                className="tap inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border border-red-500/50 text-white bg-red-500/40 hover:bg-red-500/60 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
@@ -934,7 +939,7 @@ function OrderCard({
                 type="button"
                 onClick={onEditSlaNote}
                 title={`Target stage ini ${fmtDateLabel(targetStage)}. Klik untuk isi/edit keterangan.`}
-                className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-red-500/40 text-red-300 bg-red-500/15 hover:bg-red-500/30 transition-colors whitespace-nowrap cursor-pointer"
+                className="tap inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border border-red-500/40 text-red-300 bg-red-500/15 hover:bg-red-500/30 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />

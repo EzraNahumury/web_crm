@@ -304,6 +304,7 @@ export default function CsOrderLaporanPage() {
                   <span className="text-[13px] font-semibold text-white truncate" title={bp.paket}>{bp.paket}</span>
                   <span className="text-[10px] text-slate-500 shrink-0">{bp.cust.toLocaleString('id-ID')} cust · {bp.qty.toLocaleString('id-ID')} pcs</span>
                 </div>
+                <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-[10px] text-slate-500 uppercase tracking-wider border-b border-white/[0.05]">
@@ -327,6 +328,7 @@ export default function CsOrderLaporanPage() {
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
             ))}
           </div>

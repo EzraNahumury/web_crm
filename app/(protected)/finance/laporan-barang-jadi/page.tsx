@@ -159,7 +159,7 @@ export default function LaporanBarangJadiPage() {
       {/* Header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-teal-500/[0.14] via-emerald-500/[0.05] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-500/25 to-teal-500/5 border border-teal-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-teal-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
@@ -180,7 +180,7 @@ export default function LaporanBarangJadiPage() {
               <input type="date" value={date} onChange={e => setDate(e.target.value)}
                 className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-teal-500/40 date-input" />
             ) : (
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input type="date" value={from} onChange={e => setFrom(e.target.value)}
                   className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-teal-500/40 date-input" />
                 <span className="text-slate-500 text-xs">s/d</span>

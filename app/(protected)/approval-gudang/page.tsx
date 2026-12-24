@@ -239,7 +239,7 @@ export default function ApprovalGudangPage() {
           <>
             <div className="fixed inset-0 bg-black/50 z-40" onClick={closeDetail} />
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-              <div className="w-full max-w-4xl bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92vh]">
+              <div className="w-full max-w-4xl bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92dvh]">
                 <div className="px-6 py-4 border-b border-white/[0.06] flex items-start justify-between shrink-0">
                   <div>
                     <h3 className="text-base font-semibold text-white">Form Permintaan Gudang</h3>
@@ -267,7 +267,7 @@ export default function ApprovalGudangPage() {
                       <span className="text-[11px] text-slate-500">CUST = <span className="text-slate-300">{wo?.customer_nama || '-'}</span></span>
                     </div>
                     <div className="border border-white/10 rounded-lg overflow-hidden">
-                      <div className="overflow-x-auto max-h-[48vh] overflow-y-auto">
+                      <div className="overflow-x-auto max-h-[48dvh] overflow-y-auto">
                         <table className="w-full min-w-[640px] text-xs">
                           <thead className="sticky top-0 bg-[#0d1117] z-10">
                             <tr className="border-b border-white/10">

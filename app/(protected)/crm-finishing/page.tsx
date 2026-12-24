@@ -230,7 +230,7 @@ export default function CrmFinishingPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-pink-500/[0.14] via-fuchsia-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-pink-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-pink-500/25 to-pink-500/5 border border-pink-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-pink-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -317,7 +317,7 @@ export default function CrmFinishingPage() {
               cyan header row + total-qty footer stay visible via sticky
               positioning. Switched to border-separate so sticky rows keep
               clean borders while scrolling. */}
-          <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)]">
+          <div className="overflow-x-auto overflow-y-auto max-h-[max(60dvh,calc(100dvh-320px))] short:max-h-none">
             <table className="w-full text-xs border-separate border-spacing-0">
               <thead className="sticky top-0 z-10">
                 <tr className="bg-cyan-500/90 text-white">

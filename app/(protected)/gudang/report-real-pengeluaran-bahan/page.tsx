@@ -345,7 +345,7 @@ export default function ReportRealPengeluaranBahanPage() {
       {/* Hero */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-emerald-500/[0.14] via-teal-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/25 to-emerald-500/5 border border-emerald-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -523,8 +523,8 @@ function MatrixSection({ kat, report, search, onCell, alwaysShow }: {
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className="border-b border-white/[0.08] bg-white/[0.02]">
-                <th className="sticky left-0 z-10 bg-[#141c2b] text-[10px] text-slate-400 font-semibold text-center px-3 py-2.5 uppercase tracking-wider w-12">NO</th>
-                <th className="sticky left-12 z-10 bg-[#141c2b] text-[10px] text-slate-400 font-semibold text-left px-3 py-2.5 uppercase tracking-wider min-w-[160px]">NAMA BAHAN</th>
+                <th className="sticky max-sm:static left-0 z-10 bg-[#141c2b] text-[10px] text-slate-400 font-semibold text-center px-3 py-2.5 uppercase tracking-wider w-12">NO</th>
+                <th className="sticky left-12 max-sm:left-0 z-10 bg-[#141c2b] text-[10px] text-slate-400 font-semibold text-left px-3 py-2.5 uppercase tracking-wider min-w-[160px] max-sm:min-w-[140px]">NAMA BAHAN</th>
                 {report.cols.map(c => (
                   <th key={c.key} className="text-[10px] text-slate-300 font-semibold text-right px-3 py-2.5 whitespace-nowrap border-l border-white/[0.05]">{c.label}</th>
                 ))}
@@ -534,8 +534,8 @@ function MatrixSection({ kat, report, search, onCell, alwaysShow }: {
             <tbody>
               {visibleRows.map((r, i) => (
                 <tr key={r.nama} className="border-b border-white/[0.04] hover:bg-white/[0.02]">
-                  <td className="sticky left-0 z-10 bg-[#111827] text-center text-slate-500 tabular-nums px-3 py-2">{i + 1}</td>
-                  <td className="sticky left-12 z-10 bg-[#111827] text-white font-medium px-3 py-2 whitespace-nowrap">{r.nama}</td>
+                  <td className="sticky max-sm:static left-0 z-10 bg-[#111827] text-center text-slate-500 tabular-nums px-3 py-2">{i + 1}</td>
+                  <td className="sticky left-12 max-sm:left-0 z-10 bg-[#111827] text-white font-medium px-3 py-2 whitespace-nowrap max-sm:whitespace-normal max-sm:max-w-[140px]">{r.nama}</td>
                   {report.cols.map(c => {
                     const v = r.cells.get(c.key) || 0;
                     if (!v) return <td key={c.key} className="text-right px-3 py-2 tabular-nums border-l border-white/[0.03] text-slate-700">·</td>;
@@ -555,16 +555,16 @@ function MatrixSection({ kat, report, search, onCell, alwaysShow }: {
             </tbody>
             <tfoot>
               <tr className="border-t border-white/[0.1] bg-white/[0.03] font-semibold">
-                <td className="sticky left-0 z-10 bg-[#161f30]" />
-                <td className="sticky left-12 z-10 bg-[#161f30] text-right text-xs text-slate-300 uppercase tracking-wider px-3 py-2.5">Total ({meta.satuan})</td>
+                <td className="sticky max-sm:static left-0 z-10 bg-[#161f30]" />
+                <td className="sticky left-12 max-sm:left-0 z-10 bg-[#161f30] text-right text-xs text-slate-300 uppercase tracking-wider px-3 py-2.5">Total ({meta.satuan})</td>
                 {report.cols.map(c => (
                   <td key={c.key} className="text-right px-3 py-2.5 tabular-nums text-slate-200 border-l border-white/[0.05]">{fmtNum(report.colTotals.get(c.key) || 0)}</td>
                 ))}
                 <td className={`text-right px-3 py-2.5 tabular-nums font-bold border-l border-white/[0.08] ${meta.footText} ${meta.footBg}`}>{fmtNum(report.grandTotal)}</td>
               </tr>
               <tr className="border-t border-white/[0.06] bg-white/[0.015]">
-                <td className="sticky left-0 z-10 bg-[#141b29]" />
-                <td className="sticky left-12 z-10 bg-[#141b29] text-right text-xs text-amber-300/80 uppercase tracking-wider px-3 py-2.5">Jumlah Order</td>
+                <td className="sticky max-sm:static left-0 z-10 bg-[#141b29]" />
+                <td className="sticky left-12 max-sm:left-0 z-10 bg-[#141b29] text-right text-xs text-amber-300/80 uppercase tracking-wider px-3 py-2.5">Jumlah Order</td>
                 {report.cols.map(c => (
                   <td key={c.key} className="text-right px-3 py-2.5 tabular-nums text-amber-300/90 border-l border-white/[0.05]">{report.orderCountByCol.get(c.key) || ''}</td>
                 ))}
@@ -586,7 +586,7 @@ function CellDetailModal({ cell, onClose }: { cell: CellDetail; onClose: () => v
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88dvh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-start justify-between px-6 py-4 border-b border-white/10 shrink-0">
           <div>
             <h3 className="text-lg font-bold text-white">{cell.bahan}</h3>

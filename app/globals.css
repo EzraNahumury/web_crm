@@ -10,6 +10,16 @@
   --color-sidebar-hover: #1e293b;
 }
 
+/* Sidebar tampil tetap: layar >= 1280px, atau >= 1024px bila alat tunjuk utamanya
+   presisi (mouse/trackpad). iPad landscape memakai drawer supaya tabel dapat ruang. */
+@custom-variant side {
+  @media (min-width: 1280px), (min-width: 1024px) and (pointer: fine) {
+    @slot;
+  }
+}
+/* Layar pendek: HP posisi landscape. */
+@custom-variant short (@media (max-height: 500px));
+
 /* ═══════════════════════════════════════════════════════════
    DESIGN TOKENS (Fase 2 redesign) — SATU sumber warna.
    Dark = default (:root). Light = [data-theme="light"] override.
@@ -136,6 +146,105 @@ body {
   background-clip: padding-box;
 }
 
+/* <main>: scrollbar-X bawaan disembunyikan karena sudah diwakili strip di dasar
+   window (ContentScroll). Geser jari tetap bawaan browser.
+   overscroll: tabel yang digeser sampai mentok tidak memicu navigasi mundur.
+   Hanya di <main>, wadah terluar. Di wadah dalam, contain menahan geseran yang
+   seharusnya diteruskan ke wadah luarnya (papan Monitoring Produksi). */
+.content-scroll {
+  overscroll-behavior-x: contain;
+}
+.content-scroll::-webkit-scrollbar:horizontal {
+  height: 0;
+}
+.scrollx-thumb {
+  background: rgba(255,255,255,0.42);
+}
+[data-theme="light"] .scrollx-thumb {
+  background: rgba(0,0,0,0.38);
+}
+
+/* Masih ada kolom di sisi kanan: tepinya memudar. Atribut dipasang ContentScroll. */
+[data-more] {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 28px);
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+
+/* Baris judul (anak pertama) + aksi (anak terakhir), untuk header halaman dan
+   header kartu. Turun baris mengikuti ruang yang benar-benar ada, bukan lebar
+   layar: lg: menghitung layar penuh padahal sidebar memakan 244px, akibatnya
+   tombol terpotong. Lebar minimum judul diatur lewat --title-basis. */
+@layer components {
+  .title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .title-row > :first-child {
+    flex: 1 1 var(--title-basis, 20rem);
+    min-width: 0;
+  }
+  .title-row > :last-child {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  /* Tombol ikon mungil: area sentuhnya dilebarkan 6px, tampilannya tetap. */
+  .tap {
+    position: relative;
+  }
+  @media (pointer: coarse) {
+    .tap::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+  }
+}
+
+/* Modal lebih tinggi dari layar (HP landscape, keyboard terbuka): overlay ikut
+   bergulir. Dengan align-items:center sisi atas dan bawahnya tidak terjangkau,
+   jadi pemusatannya dipindah ke margin otomatis. */
+.fixed.inset-0.flex.items-center.justify-center {
+  align-items: flex-start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fixed.inset-0.flex.items-center.justify-center > :not(.absolute) {
+  margin-block: auto;
+}
+.fixed.inset-0.flex.items-center.justify-center > .absolute.inset-0 {
+  position: fixed;
+}
+/* Layar pendek: kepala, peringatan, dan kaki modal bisa menghabiskan seluruh
+   batas tingginya sampai tombol Simpan terpotong. Kartunya dibiarkan setinggi
+   isinya; yang bergulir overlay di atas. Gambar yang diperbesar tetap muat layar. */
+@media (max-height: 600px) {
+  .fixed.inset-0.flex.items-center.justify-center > :not(.absolute, img) {
+    max-height: none;
+  }
+}
+
+/* Kotak centang bawaan 13-16px terlalu kecil untuk jari. */
+@media (pointer: coarse) {
+  :root:not(.exporting) input:is([type="checkbox"], [type="radio"]):not(.sr-only) {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* Safari iPhone memperbesar halaman saat fokus ke input berhuruf < 16px.
+   Hanya layar ponsel; kepadatan tabel di iPad dan desktop tidak berubah. */
+@media (pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  :root:not(.exporting) input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  :root:not(.exporting) select,
+  :root:not(.exporting) textarea {
+    font-size: 16px;
+  }
+}
+
 /* Dark select options */
 select option {
   background: #18181b;
@@ -163,6 +272,10 @@ select option {
 [data-theme="light"] .bg-\[\#141a2e\] { background-color: #ffffff !important; }
 [data-theme="light"] .bg-\[\#161618\] { background-color: #ffffff !important; }
 [data-theme="light"] .bg-\[\#1a1f35\] { background-color: #ffffff !important; }
+/* Kolom yang menempel di Report Real Pengeluaran Bahan (kepala, total, jumlah order) */
+[data-theme="light"] .bg-\[\#141c2b\],
+[data-theme="light"] .bg-\[\#161f30\],
+[data-theme="light"] .bg-\[\#141b29\] { background-color: #f8fafc !important; }
 
 /* Zinc backgrounds (from DefaultLayout / login menus) */
 [data-theme="light"] .bg-zinc-800,

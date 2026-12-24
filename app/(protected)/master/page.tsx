@@ -272,7 +272,7 @@ export default function MasterPage() {
       </div>
 
       {/* Section header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="title-row">
         <div className="flex items-center gap-3">
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500/25 to-blue-500/5 border border-blue-500/25 grid place-items-center shrink-0">
             <svg className="w-5 h-5 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -284,7 +284,7 @@ export default function MasterPage() {
             <p className="text-[13px] text-slate-300 mt-0.5">{cur.subtitle}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2">
           {tab === 'barang-cs' && (
             <button onClick={downloadBarangCsPdf} disabled={pdfBusy}
               className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-500 disabled:opacity-50 px-4 py-2.5 rounded-lg shadow-lg shadow-rose-500/20 transition-colors">

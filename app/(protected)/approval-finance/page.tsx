@@ -587,7 +587,7 @@ export default function ApprovalFinancePage() {
           <>
             <div className="fixed inset-0 bg-black/50 z-40" onClick={closeDetail} />
             <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-              <div className={`w-full ${isInvoiceStage ? 'max-w-4xl' : 'max-w-2xl'} bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92vh]`}>
+              <div className={`w-full ${isInvoiceStage ? 'max-w-4xl' : 'max-w-2xl'} bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92dvh]`}>
                 <div className="px-6 py-4 border-b border-white/[0.06] flex items-start justify-between shrink-0">
                   <div>
                     <h3 className="text-base font-semibold text-white">
@@ -687,7 +687,7 @@ export default function ApprovalFinancePage() {
                     <>
                       <div>
                         <div className="text-xs text-slate-500 mb-1.5">Rincian Order</div>
-                        <div className="border border-white/10 rounded-lg overflow-hidden bg-[#0d1117]">
+                        <div className="border border-white/10 rounded-lg overflow-x-auto bg-[#0d1117]">
                           <table className="w-full text-xs">
                             <thead>
                               <tr className="border-b border-white/10 text-slate-500 uppercase tracking-wider text-[10px]">

@@ -117,16 +117,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
 
       {/* Toast notifications */}
-      <div className="fixed top-6 right-6 z-[100] flex flex-col gap-3 pointer-events-none">
+      <div className="fixed top-3 inset-x-3 sm:left-auto sm:top-6 sm:right-6 z-[100] flex flex-col gap-3 pointer-events-none">
         {toasts.map(t => (
           <div key={t.id}
-            className="pointer-events-auto bg-[#1a1f35] border border-white/[0.08] rounded-2xl shadow-2xl shadow-black/40 px-5 py-4 flex items-start gap-3.5 min-w-[340px] max-w-[420px] animate-toast-in">
+            className="pointer-events-auto bg-[#1a1f35] border border-white/[0.08] rounded-2xl shadow-2xl shadow-black/40 px-5 py-4 flex items-start gap-3.5 sm:min-w-[340px] sm:max-w-[420px] animate-toast-in">
             {icons[t.type]}
             <div className="flex-1 min-w-0 pt-0.5">
               <p className="text-sm font-semibold text-white">{t.title}</p>
               {t.message && <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{t.message}</p>}
             </div>
-            <button onClick={() => dismiss(t.id)} className="text-slate-600 hover:text-slate-400 transition-colors shrink-0 mt-0.5">
+            <button onClick={() => dismiss(t.id)} className="text-slate-600 hover:text-slate-400 transition-colors shrink-0 p-2 -m-2 mt-[-6px]">
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
           </div>

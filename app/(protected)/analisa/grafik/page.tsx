@@ -97,7 +97,7 @@ export default function GrafikPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-blue-500/[0.14] via-cyan-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500/25 to-blue-500/5 border border-blue-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -124,13 +124,13 @@ export default function GrafikPage() {
               ))}
             </div>
             {/* Tombol Bulan — sekali pilih, rentang Dari–Sampai keisi se-bulan */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <label className="text-[11px] text-slate-400 font-semibold uppercase tracking-wider">Bulan</label>
               <input type="month" value={month} onChange={e => pickMonth(e.target.value)}
                 title="Pilih bulan — rentang otomatis se-bulan penuh"
                 className="bg-[#0d1117] border border-white/10 text-white text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-blue-500/40 date-input" />
               <button onClick={() => pickMonth(currentYm())}
-                className="text-xs font-medium text-slate-300 hover:text-white px-2.5 py-2 rounded-xl border border-white/10 bg-[#0d1117] hover:bg-white/[0.04] transition-colors">Bulan Ini</button>
+                className="text-xs font-medium text-slate-300 hover:text-white whitespace-nowrap px-2.5 py-2 rounded-xl border border-white/10 bg-[#0d1117] hover:bg-white/[0.04] transition-colors">Bulan Ini</button>
             </div>
             <DateRangePicker from={from} to={to} onFromChange={setFromManual} onToChange={setToManual} />
           </div>

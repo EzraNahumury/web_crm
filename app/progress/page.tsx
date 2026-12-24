@@ -3,11 +3,8 @@
 // Hub Papan Progress — landing publik di /progress. 4 kartu link ke tiap
 // report (per permintaan atasan: dipisah jadi 4 halaman, bukan 1 board).
 
-import { useEffect, useMemo, useState } from 'react';
-import { REPORTS } from '@/components/progress/kit';
-
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+import { useEffect, useState } from 'react';
+import { REPORTS, clockParts, useNow } from '@/components/progress/kit';
 
 const CARD_ACCENT: Record<string, { grad: string; border: string; text: string; glow: string }> = {
   harian: { grad: 'from-sky-500 to-indigo-500', border: 'border-sky-200', text: 'text-sky-700', glow: 'rgba(56,189,248,0.16)' },
@@ -18,18 +15,15 @@ const CARD_ACCENT: Record<string, { grad: string; border: string; text: string; 
 const CARD_ICON: Record<string, string> = { harian: '📊', reject: '⚠️', deadline: '📅', telat: '⏰' };
 
 export default function ProgressHubPage() {
-  const [now, setNow] = useState<Date>(new Date());
+  const clock = clockParts(useNow());
   const [demo, setDemo] = useState('');
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
     if (sp.has('demo')) setDemo('?demo=1');
   }, []);
-  const clock = useMemo(() => `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, [now]);
-  const dateLabel = `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MON_SHORT[now.getMonth()]} ${now.getFullYear()}`;
 
   return (
-    <div className="fixed inset-0 overflow-hidden text-slate-800 select-none flex flex-col" style={{ background: '#ffffff' }}>
+    <div className="fixed inset-0 overflow-hidden text-slate-800 select-none flex flex-col max-lg:overflow-y-auto" style={{ background: '#ffffff' }}>
       <style>{`
         @keyframes hubgrad { to { background-position: 300% 0; } }
         @keyframes hubdrift { 0% { background-position: 0 0; } 100% { background-position: 26px 26px; } }
@@ -52,8 +46,8 @@ export default function ProgressHubPage() {
           </div>
         </div>
         <div className="text-right leading-none">
-          <div className="font-black text-slate-900 tabular-nums" style={{ fontSize: 'clamp(28px,3vw,60px)' }}>{clock}</div>
-          <div className="text-slate-500 font-semibold mt-[0.6vh]" style={{ fontSize: 'clamp(11px,0.95vw,18px)' }}>{dateLabel}</div>
+          <div className="font-black text-slate-900 tabular-nums" style={{ fontSize: 'clamp(28px,3vw,60px)' }}>{clock.hh}:{clock.mm}</div>
+          <div className="text-slate-500 font-semibold mt-[0.6vh]" style={{ fontSize: 'clamp(11px,0.95vw,18px)' }}>{clock.date}</div>
         </div>
       </header>
 
@@ -61,18 +55,18 @@ export default function ProgressHubPage() {
       <div className="relative px-[3vw] mt-[2vh]">
         <h1 className="font-black tracking-tight text-slate-900" style={{ fontSize: 'clamp(26px,2.6vw,54px)' }}>Papan Progress Produksi</h1>
         <p className="text-slate-500 font-medium mt-[0.8vh]" style={{ fontSize: 'clamp(12px,1vw,20px)' }}>Pilih report untuk ditampilkan di layar. Semua update otomatis.</p>
-        <div className="flex items-center gap-[0.8vw] flex-wrap mt-[1.4vh]">
+        <div className="flex items-center gap-[0.8vw] max-lg:gap-2 flex-wrap mt-[1.4vh]">
           <span className="text-slate-400 font-bold uppercase tracking-wider" style={{ fontSize: 'clamp(10px,0.8vw,15px)' }}>Laporan Proses:</span>
-          <a href={`/progress/pic-erick${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-sky-200 bg-sky-50 text-sky-700 font-bold hover:bg-sky-100 transition-colors px-[1vw] py-[0.6vh]" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
+          <a href={`/progress/pic-erick${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-sky-200 bg-sky-50 text-sky-700 font-bold hover:bg-sky-100 transition-colors px-[1vw] py-[0.6vh] max-lg:px-3 max-lg:py-2" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
             Printing &amp; Press <span>→</span>
           </a>
-          <a href={`/progress/pic-amboss${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-orange-200 bg-orange-50 text-orange-700 font-bold hover:bg-orange-100 transition-colors px-[1vw] py-[0.6vh]" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
+          <a href={`/progress/pic-amboss${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-orange-200 bg-orange-50 text-orange-700 font-bold hover:bg-orange-100 transition-colors px-[1vw] py-[0.6vh] max-lg:px-3 max-lg:py-2" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
             Cutting &amp; Sewing <span>→</span>
           </a>
-          <a href={`/progress/pic-intan${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold hover:bg-indigo-100 transition-colors px-[1vw] py-[0.6vh]" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
+          <a href={`/progress/pic-intan${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-indigo-200 bg-indigo-50 text-indigo-700 font-bold hover:bg-indigo-100 transition-colors px-[1vw] py-[0.6vh] max-lg:px-3 max-lg:py-2" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
             Finishing &amp; Shipment <span>→</span>
           </a>
-          <a href={`/progress/pic-vina${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-rose-200 bg-rose-50 text-rose-700 font-bold hover:bg-rose-100 transition-colors px-[1vw] py-[0.6vh]" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
+          <a href={`/progress/pic-vina${demo}`} className="inline-flex items-center gap-[0.4vw] rounded-full border border-rose-200 bg-rose-50 text-rose-700 font-bold hover:bg-rose-100 transition-colors px-[1vw] py-[0.6vh] max-lg:px-3 max-lg:py-2" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>
             Design, Proofing &amp; Layouting <span>→</span>
           </a>
         </div>
@@ -80,11 +74,11 @@ export default function ProgressHubPage() {
 
       {/* Cards */}
       <main className="relative flex-1 px-[3vw] py-[3vh]">
-        <div className="grid grid-cols-2 gap-[2vw] h-full">
+        <div className="grid grid-cols-2 gap-[2vw] h-full max-lg:gap-3">
           {REPORTS.map((r, i) => {
             const a = CARD_ACCENT[r.slug];
             return (
-              <a key={r.slug} href={`/progress/${r.slug}${demo}`} className={`hub-card group relative flex flex-col justify-between rounded-3xl border ${a.border} bg-white p-[2vw] overflow-hidden transition-transform hover:-translate-y-1`} style={{ animationDelay: `${i * 90}ms` }}>
+              <a key={r.slug} href={`/progress/${r.slug}${demo}`} className={`hub-card group relative flex flex-col justify-between rounded-3xl border ${a.border} bg-white p-[2vw] max-lg:p-4 overflow-hidden transition-transform hover:-translate-y-1`} style={{ animationDelay: `${i * 90}ms` }}>
                 <div aria-hidden className="absolute -top-[8vh] -right-[3vw] rounded-full blur-2xl" style={{ width: '16vw', height: '16vw', background: a.glow }} />
                 <div className="relative flex items-start justify-between">
                   <div className={`grid place-items-center rounded-2xl bg-gradient-to-br ${a.grad} text-white`} style={{ width: '4vw', height: '4vw', minWidth: 44, minHeight: 44, fontSize: 'clamp(18px,1.8vw,34px)' }}>{CARD_ICON[r.slug]}</div>

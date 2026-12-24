@@ -202,8 +202,8 @@ function SearchableSelect({
         setSearch('');
       }
     };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('pointerdown', onClick);
+    return () => document.removeEventListener('pointerdown', onClick);
   }, [open]);
 
   // Autofocus the search box the moment the panel opens.
@@ -374,8 +374,8 @@ export default function CreateOrderDrawer({ open, onClose }: { open: boolean; on
         setShowCustomerDropdown(false);
       }
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('pointerdown', onClickOutside);
+    return () => document.removeEventListener('pointerdown', onClickOutside);
   }, [showCustomerDropdown]);
 
   // Helper: pick value from reseller row dengan alias case-insensitive.

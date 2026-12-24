@@ -170,7 +170,7 @@ export default function MerchRingkasanPage() {
   return (
     <div className="space-y-5">
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-fuchsia-500/[0.14] via-purple-500/[0.06] to-transparent p-5 sm:p-6">
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Merchandiser · Ringkasan KPI</h1>
             <p className="text-[13px] text-slate-300 mt-0.5">Terhitung otomatis dari sheet Design &amp; Proofing.</p>

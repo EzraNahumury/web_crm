@@ -564,6 +564,7 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
       scale: 2,
       logging: false,
       onclone: (clonedDoc) => {
+        clonedDoc.documentElement.classList.add('exporting'); // matikan ukuran huruf khusus HP (globals.css)
         const controls = clonedDoc.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
         controls.forEach(el => {
           let text = '';
@@ -887,7 +888,7 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
     <>
       <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 overflow-y-auto">
-        <div className="w-full max-w-5xl bg-[var(--surface-1)] border border-[var(--border)] rounded-xl shadow-2xl shadow-black/50 my-8 flex flex-col max-h-[92vh]">
+        <div className="w-full max-w-5xl bg-[var(--surface-1)] border border-[var(--border)] rounded-xl shadow-2xl shadow-black/50 my-8 flex flex-col max-h-[92dvh]">
           {/* Top bar: picker + actions (screen only) */}
           <div className="px-5 py-3 border-b border-[var(--border)] bg-[var(--surface-2)] flex items-center justify-between gap-3 flex-wrap shrink-0">
             <div className="flex items-center gap-3 flex-1">
@@ -935,9 +936,11 @@ export default function PembayaranModal({ open, onClose, onSaved, seedOrderId, r
             </div>
           </div>
 
-          {/* Invoice — this is what gets exported */}
-          <div className="overflow-y-auto flex-1 bg-[var(--surface-2)] p-4" onBlur={() => { void flushDraft(); }}>
-            <div ref={invoiceRef} className="bg-white text-slate-900 mx-auto max-w-4xl p-8" style={{ fontFamily: '"Helvetica","Arial",sans-serif' }}>
+          {/* Invoice — this is what gets exported. min-w: di HP lembarnya digeser,
+              bukan dipersempit, supaya kolom isian terbaca dan hasil export dari
+              HP sama dengan dari laptop. */}
+          <div className="overflow-auto flex-1 bg-[var(--surface-2)] p-4" onBlur={() => { void flushDraft(); }}>
+            <div ref={invoiceRef} className="bg-white text-slate-900 mx-auto min-w-[700px] max-w-4xl p-8" style={{ fontFamily: '"Helvetica","Arial",sans-serif' }}>
               {/* Header with logo + title */}
               <div className="flex items-center justify-between mb-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1417,8 +1420,8 @@ function BarangCsCombobox({
         setOpen(false);
       }
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('pointerdown', onClickOutside);
+    return () => document.removeEventListener('pointerdown', onClickOutside);
   }, [open]);
 
   const fmt = (n: number) => new Intl.NumberFormat('id-ID').format(n || 0);
@@ -1518,8 +1521,8 @@ function OrderPickerSearch({
         setQ('');
       }
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('pointerdown', onClickOutside);
+    return () => document.removeEventListener('pointerdown', onClickOutside);
   }, [open]);
 
   // Focus input saat dropdown dibuka.

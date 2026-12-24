@@ -187,7 +187,7 @@ export default function SimpleProgressPage({ table, title, accent = 'sky', ketOp
     <div className="space-y-5">
       {/* Hero */}
       <div className={`relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br ${a.heroGrad} to-transparent p-5 sm:p-6`}>
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${a.iconBg} border grid place-items-center shrink-0`}>
               <svg className={`w-5 h-5 ${a.iconText}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" /></svg>
@@ -378,8 +378,8 @@ function CustomerNameInput({ value, onChange, customers, ringCls }: {
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('pointerdown', onDoc);
+    return () => document.removeEventListener('pointerdown', onDoc);
   }, [open]);
   return (
     <div ref={boxRef} className="relative">

@@ -6,6 +6,7 @@
 // /api/public/pic?pic=<nama> (bulan ini + bulan lalu).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { clockParts, useNow } from './kit';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Row = Record<string, any>;
@@ -20,7 +21,6 @@ export interface Feed {
   processes: Proc[];
 }
 
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const POLL_MS = 30_000;
 const SLIDE_MS = 20_000; // auto-ganti slide proses tiap 20 detik (mode slideshow)
@@ -33,7 +33,7 @@ function fmtDayShort(iso: string): string { return `${dayNum(iso)} ${MON_SHORT[m
 
 export default function PicVisual({ pic, slideshow = false }: { pic: string; slideshow?: boolean }) {
   const [feed, setFeed] = useState<Feed | null>(null);
-  const [now, setNow] = useState(new Date());
+  const now = useNow();
   const [err, setErr] = useState(false);
   const [slide, setSlide] = useState(0); // indeks proses aktif (mode slideshow)
 
@@ -44,7 +44,6 @@ export default function PicVisual({ pic, slideshow = false }: { pic: string; sli
       if (j && j.success) { setFeed(j as Feed); setErr(false); } else setErr(true);
     } catch { setErr(true); }
   }, [pic]);
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => { load(); const t = setInterval(load, POLL_MS); return () => clearInterval(t); }, [load]);
 
   const procCount = feed?.processes.length || 0;
@@ -58,8 +57,7 @@ export default function PicVisual({ pic, slideshow = false }: { pic: string; sli
   }, [slideshow, procCount, slide]);
   const go = useCallback((n: number) => { if (procCount > 0) setSlide(((n % procCount) + procCount) % procCount); }, [procCount]);
 
-  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const dateLabel = `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MON_SHORT[now.getMonth()]} ${now.getFullYear()}`;
+  const clock = clockParts(now);
 
   return (
     <div className="min-h-screen text-slate-800" style={{ background: '#f1f5f9' }}>
@@ -73,8 +71,8 @@ export default function PicVisual({ pic, slideshow = false }: { pic: string; sli
           </div>
         </div>
         <div className="text-right leading-none">
-          <div className="font-black text-slate-900 tabular-nums text-3xl">{clock}</div>
-          <div className="text-slate-500 font-semibold mt-1 text-xs">{dateLabel}</div>
+          <div className="font-black text-slate-900 tabular-nums text-3xl">{clock.hh}:{clock.mm}</div>
+          <div className="text-slate-500 font-semibold mt-1 text-xs">{clock.date}</div>
         </div>
       </header>
 
@@ -202,7 +200,7 @@ export function ProcessSection({ proc, month, prevMonth = '', monthLabel, prevMo
           <h2 className="font-black text-slate-900 text-xl sm:text-2xl">{proc.label}</h2>
           {isQty && <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest border border-slate-200 rounded-full px-2 py-0.5">qty saja</span>}
         </div>
-        <div className="flex items-center gap-4 sm:gap-6 text-right">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6 text-right">
           {isQty ? (
             <>
               <Stat label="Total Qty" value={fmt(cur.real)} cls="text-sky-700" />
@@ -223,38 +221,38 @@ export function ProcessSection({ proc, month, prevMonth = '', monthLabel, prevMo
         {/* Kiri: tabel harian */}
         <div>
           <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2">Rekap Harian · {monthLabel}</p>
-          <div ref={scrollRef} className="rounded-xl border border-slate-200 overflow-x-hidden overflow-y-auto overscroll-contain max-h-[52vh]">
+          <div ref={scrollRef} className="rounded-xl border border-slate-200 overflow-auto overscroll-contain max-h-[52dvh]">
             <table className="w-full text-sm border-collapse">
               <thead className="sticky top-0 z-10">
                 <tr className="text-slate-700 text-xs">
-                  <th className="bg-slate-100 border-b border-slate-200 px-3 py-2 text-left font-bold">TANGGAL</th>
+                  <th className="bg-slate-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-left font-bold">TANGGAL</th>
                   {isQty ? (
-                    <th className="bg-sky-100 border-b border-slate-200 px-3 py-2 text-center font-bold">QTY</th>
+                    <th className="bg-sky-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">QTY</th>
                   ) : (
                     <>
-                      <th className="bg-emerald-100 border-b border-slate-200 px-3 py-2 text-center font-bold">TARGET</th>
-                      <th className="bg-sky-100 border-b border-slate-200 px-3 py-2 text-center font-bold">REALISASI</th>
-                      <th className="bg-amber-100 border-b border-slate-200 px-3 py-2 text-center font-bold">SELISIH</th>
+                      <th className="bg-emerald-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">TARGET</th>
+                      <th className="bg-sky-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">REALISASI</th>
+                      <th className="bg-amber-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">SELISIH</th>
                     </>
                   )}
                 </tr>
               </thead>
               <tbody>
                 {proc.days.length === 0 ? (
-                  <tr><td colSpan={isQty ? 2 : 4} className="px-3 py-8 text-center text-slate-400">Belum ada data bulan ini.</td></tr>
+                  <tr><td colSpan={isQty ? 2 : 4} className="px-2 sm:px-3 py-8 text-center text-slate-400">Belum ada data bulan ini.</td></tr>
                 ) : proc.days.map(d => {
                   const tgt = dayTarget(d.date);
                   const sel = d.real - tgt;
                   return (
                     <tr key={d.date} className="odd:bg-white even:bg-slate-50/60">
-                      <td className="border-b border-slate-100 px-3 py-1.5 font-medium text-slate-700">{fmtDayShort(d.date)}</td>
+                      <td className="border-b border-slate-100 px-2 sm:px-3 py-1.5 font-medium text-slate-700">{fmtDayShort(d.date)}</td>
                       {isQty ? (
-                        <td className="border-b border-slate-100 px-3 py-1.5 text-center tabular-nums font-semibold text-sky-700">{fmt(d.real)}</td>
+                        <td className="border-b border-slate-100 px-2 sm:px-3 py-1.5 text-center tabular-nums font-semibold text-sky-700">{fmt(d.real)}</td>
                       ) : (
                         <>
-                          <td className="border-b border-slate-100 px-3 py-1.5 text-center tabular-nums text-emerald-700">{fmt(tgt)}</td>
-                          <td className="border-b border-slate-100 px-3 py-1.5 text-center tabular-nums font-semibold text-sky-700">{fmt(d.real)}</td>
-                          <td className={`border-b border-slate-100 px-3 py-1.5 text-center tabular-nums font-bold ${diffCls(sel)}`}>{sel >= 0 ? '+' : '−'}{fmt(Math.abs(sel))}</td>
+                          <td className="border-b border-slate-100 px-2 sm:px-3 py-1.5 text-center tabular-nums text-emerald-700">{fmt(tgt)}</td>
+                          <td className="border-b border-slate-100 px-2 sm:px-3 py-1.5 text-center tabular-nums font-semibold text-sky-700">{fmt(d.real)}</td>
+                          <td className={`border-b border-slate-100 px-2 sm:px-3 py-1.5 text-center tabular-nums font-bold ${diffCls(sel)}`}>{sel >= 0 ? '+' : '−'}{fmt(Math.abs(sel))}</td>
                         </>
                       )}
                     </tr>
@@ -264,14 +262,14 @@ export function ProcessSection({ proc, month, prevMonth = '', monthLabel, prevMo
               {proc.days.length > 0 && (
                 <tfoot>
                   <tr className="bg-slate-100 font-bold text-slate-900">
-                    <td className="px-3 py-2">TOTAL ({cur.hari} hari)</td>
+                    <td className="px-2 sm:px-3 py-2">TOTAL ({cur.hari} hari)</td>
                     {isQty ? (
-                      <td className="px-3 py-2 text-center tabular-nums text-sky-700">{fmt(cur.real)}</td>
+                      <td className="px-2 sm:px-3 py-2 text-center tabular-nums text-sky-700">{fmt(cur.real)}</td>
                     ) : (
                       <>
-                        <td className="px-3 py-2 text-center tabular-nums text-emerald-700">{fmt(cur.target)}</td>
-                        <td className="px-3 py-2 text-center tabular-nums text-sky-700">{fmt(cur.real)}</td>
-                        <td className={`px-3 py-2 text-center tabular-nums ${diffCls(cur.selisih)}`}>{cur.selisih >= 0 ? '+' : '−'}{fmt(Math.abs(cur.selisih))}</td>
+                        <td className="px-2 sm:px-3 py-2 text-center tabular-nums text-emerald-700">{fmt(cur.target)}</td>
+                        <td className="px-2 sm:px-3 py-2 text-center tabular-nums text-sky-700">{fmt(cur.real)}</td>
+                        <td className={`px-2 sm:px-3 py-2 text-center tabular-nums ${diffCls(cur.selisih)}`}>{cur.selisih >= 0 ? '+' : '−'}{fmt(Math.abs(cur.selisih))}</td>
                       </>
                     )}
                   </tr>
@@ -312,19 +310,19 @@ export function ProcessSection({ proc, month, prevMonth = '', monthLabel, prevMo
           {/* Perbandingan bulanan */}
           <div>
             <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2">Perbandingan Bulanan</p>
-            <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="rounded-xl border border-slate-200 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs text-slate-700">
-                    <th className="bg-slate-100 border-b border-slate-200 px-3 py-2 text-left font-bold">BULAN</th>
+                    <th className="bg-slate-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-left font-bold">BULAN</th>
                     {isQty ? (
-                      <th className="bg-sky-100 border-b border-slate-200 px-3 py-2 text-center font-bold">QTY</th>
+                      <th className="bg-sky-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">QTY</th>
                     ) : (
                       <>
-                        <th className="bg-emerald-100 border-b border-slate-200 px-3 py-2 text-center font-bold">TARGET</th>
-                        <th className="bg-sky-100 border-b border-slate-200 px-3 py-2 text-center font-bold">REALISASI</th>
-                        <th className="bg-amber-100 border-b border-slate-200 px-3 py-2 text-center font-bold">SELISIH</th>
-                        <th className="bg-fuchsia-100 border-b border-slate-200 px-3 py-2 text-center font-bold">%</th>
+                        <th className="bg-emerald-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">TARGET</th>
+                        <th className="bg-sky-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">REALISASI</th>
+                        <th className="bg-amber-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">SELISIH</th>
+                        <th className="bg-fuchsia-100 border-b border-slate-200 px-2 sm:px-3 py-2 text-center font-bold">%</th>
                       </>
                     )}
                   </tr>
@@ -332,15 +330,15 @@ export function ProcessSection({ proc, month, prevMonth = '', monthLabel, prevMo
                 <tbody>
                   {[{ lbl: monthLabel, a: cur, hl: true }, { lbl: prevMonthLabel, a: prev, hl: false }].map(r => (
                     <tr key={r.lbl} className={r.hl ? 'bg-sky-50/50' : 'bg-white'}>
-                      <td className="border-b border-slate-100 px-3 py-2 font-semibold text-slate-700">{r.lbl} <span className="text-slate-400 font-normal">({r.a.hari}h)</span></td>
+                      <td className="border-b border-slate-100 px-2 sm:px-3 py-2 font-semibold text-slate-700">{r.lbl} <span className="text-slate-400 font-normal">({r.a.hari}h)</span></td>
                       {isQty ? (
-                        <td className="border-b border-slate-100 px-3 py-2 text-center tabular-nums font-semibold text-sky-700">{fmt(r.a.real)}</td>
+                        <td className="border-b border-slate-100 px-2 sm:px-3 py-2 text-center tabular-nums font-semibold text-sky-700">{fmt(r.a.real)}</td>
                       ) : (
                         <>
-                          <td className="border-b border-slate-100 px-3 py-2 text-center tabular-nums text-emerald-700">{fmt(r.a.target)}</td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-center tabular-nums font-semibold text-sky-700">{fmt(r.a.real)}</td>
-                          <td className={`border-b border-slate-100 px-3 py-2 text-center tabular-nums font-bold ${diffCls(r.a.selisih)}`}>{r.a.selisih >= 0 ? '+' : '−'}{fmt(Math.abs(r.a.selisih))}</td>
-                          <td className="border-b border-slate-100 px-3 py-2 text-center tabular-nums font-bold text-fuchsia-700">{r.a.pct}%</td>
+                          <td className="border-b border-slate-100 px-2 sm:px-3 py-2 text-center tabular-nums text-emerald-700">{fmt(r.a.target)}</td>
+                          <td className="border-b border-slate-100 px-2 sm:px-3 py-2 text-center tabular-nums font-semibold text-sky-700">{fmt(r.a.real)}</td>
+                          <td className={`border-b border-slate-100 px-2 sm:px-3 py-2 text-center tabular-nums font-bold ${diffCls(r.a.selisih)}`}>{r.a.selisih >= 0 ? '+' : '−'}{fmt(Math.abs(r.a.selisih))}</td>
+                          <td className="border-b border-slate-100 px-2 sm:px-3 py-2 text-center tabular-nums font-bold text-fuchsia-700">{r.a.pct}%</td>
                         </>
                       )}
                     </tr>

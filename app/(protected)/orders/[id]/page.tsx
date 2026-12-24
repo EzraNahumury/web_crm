@@ -225,8 +225,8 @@ export default function OrderDetailPage() {
   return (
     <div className="space-y-0 max-w-3xl">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <button onClick={() => router.push('/orders')} className="flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors">
+      <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
+        <button onClick={() => router.push('/orders')} className="tap flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors">
           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
           Kembali ke Orders
         </button>
@@ -254,7 +254,7 @@ export default function OrderDetailPage() {
       </div>
 
       {/* Title */}
-      <div className="flex items-center gap-3 mb-6">
+      <div className="flex items-center flex-wrap gap-x-3 gap-y-2 mb-6">
         <h1 className="text-xl font-bold text-white">Order Details – {order.no_order}</h1>
         {editing ? (
           <select value={form.status} onChange={e => set('status', e.target.value)} className="text-xs bg-[#0d1117] border border-white/10 text-white rounded-full px-3 py-1 focus:outline-none">
@@ -448,7 +448,7 @@ function ItemsSection({ orderId, items, onRefresh }: { orderId: number; items: R
               <td className="py-3 text-sm text-blue-400 font-medium">{item.paket_nama}</td>
               <td className="py-3 text-sm text-white">{item.qty || 0}</td>
               <td className="py-3 text-right">
-                <button onClick={() => handleDeleteItem(item.id)} className="text-slate-600 hover:text-red-400 transition-colors p-1">
+                <button onClick={() => handleDeleteItem(item.id)} className="tap text-slate-600 hover:text-red-400 transition-colors p-1">
                   <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
                 </button>
               </td>
@@ -504,7 +504,7 @@ function PaymentEdit({ label, value, onChange, onRemove }: {
       <div className="flex items-center justify-between">
         <p className={lblCls}>{label}</p>
         {onRemove && (
-          <button type="button" onClick={onRemove} className="text-slate-500 hover:text-red-400 transition-colors p-0.5" title="Hapus">
+          <button type="button" onClick={onRemove} className="tap text-slate-500 hover:text-red-400 transition-colors p-0.5" title="Hapus">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         )}

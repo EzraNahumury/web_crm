@@ -237,7 +237,7 @@ export default function FinancePesananPage({ mode }: { mode: 'pekerjaan' | 'fina
       {/* Hero */}
       <div className={`relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br ${accent.grad} to-transparent p-5 sm:p-6`}>
         <div aria-hidden className={`absolute -top-16 -right-16 w-48 h-48 rounded-full ${accent.blob} blur-3xl pointer-events-none`} />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${accent.iconWrap} border grid place-items-center shrink-0`}>
               <svg className={`w-5 h-5 ${accent.icon}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -422,7 +422,7 @@ function DetailModal({ wo, onClose }: { wo: Row; onClose: () => void }) {
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-white truncate">Detail Pengeluaran Bahan</h3>

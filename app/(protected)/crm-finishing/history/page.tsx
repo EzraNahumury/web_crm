@@ -101,7 +101,7 @@ export default function CrmFinishingHistoryPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-emerald-500/[0.14] via-teal-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/25 to-emerald-500/5 border border-emerald-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -203,7 +203,7 @@ export default function CrmFinishingHistoryPage() {
                         onClick={() => undoCheck(r.order_id, r.cust || r.tim || 'order')}
                         disabled={busyId === r.order_id}
                         title="Kembalikan ke Papan Finishing"
-                        className="text-[10px] text-amber-400 border border-amber-500/30 bg-amber-500/10 px-2 py-1 rounded hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-wait transition-colors"
+                        className="tap text-[10px] text-amber-400 border border-amber-500/30 bg-amber-500/10 px-2 py-1 rounded hover:bg-amber-500/20 disabled:opacity-40 disabled:cursor-wait transition-colors"
                       >
                         Undo
                       </button>

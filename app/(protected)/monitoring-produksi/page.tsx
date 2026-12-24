@@ -287,7 +287,7 @@ export default function MonitoringProduksiPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-cyan-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/25 to-cyan-500/5 border border-cyan-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -589,7 +589,7 @@ function BoardCard({
           onClick={handleExportPdf}
           disabled={exporting || loading}
           title="Export tabel ke PDF"
-          className="inline-flex items-center gap-1 text-[10px] font-semibold bg-white/20 hover:bg-white/30 disabled:opacity-40 text-white px-2 py-1 rounded-md transition-colors shrink-0"
+          className="tap inline-flex items-center gap-1 text-[10px] font-semibold bg-white/20 hover:bg-white/30 disabled:opacity-40 text-white px-2 py-1 rounded-md transition-colors shrink-0"
         >
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -619,7 +619,7 @@ function BoardCard({
           header stays visible when the row list gets long. Card body
           capped by max-h so 4 cards side-by-side don't force full page
           scroll to reach a footer. */}
-      <div className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-320px)]">
+      <div className="overflow-x-auto overflow-y-auto max-h-[max(60dvh,calc(100dvh-320px))] short:max-h-none">
         <table className="w-full text-xs border-separate border-spacing-0">
           <thead className="sticky top-0 z-10">
             <tr className="bg-[#111827]">

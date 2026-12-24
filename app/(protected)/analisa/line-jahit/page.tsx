@@ -203,7 +203,7 @@ export default function AnalisaLineJahitPage() {
       {/* Hero — tanpa tombol Tambah Header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-cyan-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/25 to-cyan-500/5 border border-cyan-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -272,10 +272,14 @@ export default function AnalisaLineJahitPage() {
       {activeMenu === 'line-jahit' && (
       <>
       {/* Tabel Line Jahit — full width */}
-      <div className="rounded-2xl bg-[#111827] border border-white/[0.06]">
+      <div className="@container rounded-2xl bg-[#111827] border border-white/[0.06]">
         <div className="rounded-t-2xl px-4 py-2 bg-[var(--surface-1)] text-[var(--text)] border-b border-[var(--border)] font-bold text-sm tracking-wide">
           BULAN {monthLabel}
         </div>
+        {/* Kartu sempit: tabel dapat wadah geser sendiri (header tetap sticky di
+            dalamnya). Kartu lebar: overflow dibiarkan visible, supaya header
+            sticky mengikuti gulir halaman seperti biasa. */}
+        <div className="@max-4xl:overflow-auto @max-4xl:max-h-[75dvh] short:max-h-none">
         <table className="w-full min-w-[720px] text-sm border-collapse">
           <thead style={{ position: 'sticky', top: 0, zIndex: 40 }}>
             <tr className="text-[var(--text)]">
@@ -434,11 +438,12 @@ export default function AnalisaLineJahitPage() {
             </tfoot>
           )}
         </table>
+        </div>
       </div>
 
       {/* Summary panels */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="rounded-2xl overflow-hidden border border-white/[0.06]">
+        <div className="rounded-2xl overflow-x-auto border border-white/[0.06]">
           <div className="bg-yellow-500/25 text-[var(--text)] text-center py-2 font-bold text-sm">
             PENJAHIT INTERNAL BULAN {monthLabel.split(' ')[0]}
           </div>
@@ -455,7 +460,7 @@ export default function AnalisaLineJahitPage() {
           </table>
         </div>
 
-        <div className="rounded-2xl overflow-hidden border border-orange-500/40">
+        <div className="rounded-2xl overflow-x-auto border border-orange-500/40">
           <div className="bg-orange-500/40 text-[var(--text)] text-center py-2 font-bold text-sm uppercase tracking-wider">
             Grand Total
           </div>
@@ -617,11 +622,12 @@ function KedatanganReadOnlyView({ monthLabel, attendance, onDelete }: {
         <div className="bg-violet-500/40 text-[var(--text)] text-center py-2 font-bold text-sm uppercase tracking-wider">
           Total Gaji Penjahit Bulan {monthLabel.split(' ')[0]}
         </div>
+        <div className="overflow-x-auto">
         <table className="w-full text-sm bg-violet-500/10 text-[var(--text)]">
           <tbody>
             <tr>
               <td className="border border-[var(--border)] px-3 py-2 font-semibold">Standar ({totalStandar} kedatangan × Rp 100.000)</td>
-              <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums w-56">{fmtRupiah(gajiStandar)}</td>
+              <td className="border border-[var(--border)] px-3 py-2 text-right font-bold tabular-nums whitespace-nowrap sm:w-56">{fmtRupiah(gajiStandar)}</td>
             </tr>
             <tr>
               <td className="border border-[var(--border)] px-3 py-2 font-semibold">Special ({totalSpecial} kedatangan × Rp 160.000)</td>
@@ -633,6 +639,7 @@ function KedatanganReadOnlyView({ monthLabel, attendance, onDelete }: {
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );
@@ -697,7 +704,7 @@ function GrafikView({ month, monthLabel, rows, paketList, targetByDate }: {
             Biru = target poin (dari beban gaji penjahit ÷ rate dasar). Emerald = realisasi poin (dari input Line Jahit).
           </p>
         </div>
-        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <ChipStat label="Target" value={fmtPoin(totalTarget)} color="blue" />
           <ChipStat label="Realisasi" value={fmtPoin(totalRealisasi)} color="emerald" />
           <ChipStat

@@ -131,7 +131,7 @@ export default function MerchDesignPage() {
   return (
     <div className="space-y-5">
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-fuchsia-500/[0.14] via-purple-500/[0.06] to-transparent p-5 sm:p-6">
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Merchandiser · Design</h1>
             <p className="text-[13px] text-slate-300 mt-0.5">Customer yang sudah DP Design. Status &amp; hari menunggu terhitung otomatis.</p>
@@ -267,7 +267,7 @@ function DesignModal({ initial, today, onClose, onSaved }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 shrink-0">
           <h3 className="text-lg font-bold text-white">{f.id ? 'Edit' : 'Tambah'} Design — {f.no_order || 'Baru'}</h3>
           <button onClick={onClose} className="text-slate-400 hover:text-white p-2 rounded-lg hover:bg-white/[0.05]"><svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg></button>

@@ -379,7 +379,7 @@ export default function SettingPage() {
             <label className="block text-sm font-medium text-white mb-1.5">API Token (Fonnte)</label>
             <div className="relative">
               <input type={showPassword ? 'text' : 'password'} placeholder="Masukkan API token dari Fonnte" className={inputCls} />
-              <button onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
+              <button onClick={() => setShowPassword(!showPassword)} className="tap absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" /><path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
               </button>
             </div>
@@ -414,7 +414,7 @@ export default function SettingPage() {
             </button>
           </div>
 
-          <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden max-w-3xl">
+          <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-x-auto max-w-3xl">
             <table className="w-full">
               <thead>
                 <tr className="border-b border-white/[0.06]">
@@ -469,8 +469,8 @@ export default function SettingPage() {
             </button>
           </div>
 
-          <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-hidden">
-            <table className="w-full table-fixed">
+          <div className="rounded-xl bg-[#111827] border border-white/[0.06] overflow-x-auto">
+            <table className="w-full min-w-[720px] table-fixed">
               <colgroup>
                 <col className="w-[14%]" />
                 <col className="w-[18%]" />
@@ -603,7 +603,7 @@ export default function SettingPage() {
       {/* ── Modal: Tambah / Edit Role ── */}
       {roleModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setRoleModal(false)}>
-          <div className="bg-[#141a2e] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+          <div className="bg-[#141a2e] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-md p-6 max-h-[90dvh] overflow-y-auto" onClick={e => e.stopPropagation()}>
             <div className="flex items-start justify-between mb-2">
               <h3 className="text-lg font-bold text-white">{editingRole ? 'Edit Role' : 'Tambah Role Baru'}</h3>
               <button onClick={() => setRoleModal(false)} className="text-slate-500 hover:text-white transition-colors p-1">

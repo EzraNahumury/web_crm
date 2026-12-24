@@ -269,7 +269,7 @@ export default function RealPengeluaranBahanPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-emerald-500/[0.14] via-green-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500/25 to-emerald-500/5 border border-emerald-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-emerald-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -362,7 +362,7 @@ export default function RealPengeluaranBahanPage() {
       <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-3 flex flex-wrap items-end gap-x-5 gap-y-3">
         <div>
           <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Tgl Order</label>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <input type="date" value={ordFrom} max={ordTo || undefined} onChange={e => setOrdFrom(e.target.value)}
               className="bg-[#0d1117] border border-white/10 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500/40 date-input" />
             <span className="text-slate-500 text-xs">s/d</span>
@@ -372,7 +372,7 @@ export default function RealPengeluaranBahanPage() {
         </div>
         <div>
           <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Tgl Keluar</label>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <input type="date" value={keluarFrom} max={keluarTo || undefined} onChange={e => setKeluarFrom(e.target.value)}
               className="bg-[#0d1117] border border-white/10 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-emerald-500/40 date-input" />
             <span className="text-slate-500 text-xs">s/d</span>
@@ -930,7 +930,7 @@ function PengeluaranModal({ wo, mode, initialTanggal, onClose, onSaved }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-white truncate">
@@ -1237,7 +1237,7 @@ function EditableDeadline({ wo, isOverdue, onSaved }: {
   }
   return (
     <button onClick={() => setEditing(true)} title="Klik untuk ubah deadline"
-      className={`inline-flex items-center gap-1 font-medium hover:underline decoration-dotted underline-offset-2 ${isOverdue ? 'text-red-400' : 'text-slate-300'}`}>
+      className={`tap inline-flex items-center gap-1 font-medium hover:underline decoration-dotted underline-offset-2 ${isOverdue ? 'text-red-400' : 'text-slate-300'}`}>
       {fmtDate(wo.deadline) || '—'}
       <svg className="w-3 h-3 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
     </button>

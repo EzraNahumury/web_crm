@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { apiGetOrders, apiGetOrdersForce } from '@/lib/api';
@@ -9,6 +9,7 @@ import { Order, OrderStatus } from '@/lib/types';
 import { STAGES, RISK_LABELS, STATUS_LABELS } from '@/lib/constants';
 import { formatDate } from '@/lib/utils';
 import { Pagination } from '@/lib/pagination';
+import { Floating } from '@/lib/floating';
 import CreateOrderDrawer from './create-order-drawer';
 import PembayaranModal from './pembayaran-modal';
 import { dbUpdate, dbGet } from '@/lib/api-db';
@@ -169,6 +170,7 @@ export default function OrdersPage() {
   const [PAGE_SIZE, setPageSize] = useState(10);
   const [selected, setSelected] = useState<Order | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [pembayaranOpen, setPembayaranOpen] = useState(false);
   const [pembayaranOrderId, setPembayaranOrderId] = useState<number | null>(null);
@@ -360,7 +362,7 @@ export default function OrdersPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-indigo-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500/25 to-indigo-500/5 border border-indigo-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -438,7 +440,7 @@ export default function OrdersPage() {
 
       {/* Filter bar — search + status di kartu terpisah, actions di kanan */}
       <div className="flex flex-wrap gap-3 items-stretch">
-        <div className="flex flex-wrap gap-2.5 flex-1 min-w-0">
+        <div className="flex flex-wrap gap-2.5 grow basis-80 min-w-0">
           <div className="relative flex-1 min-w-[220px]">
             <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -472,7 +474,7 @@ export default function OrdersPage() {
 
         <div className="flex items-center gap-2">
           {user?.role === 'admin' && (
-            <div className="relative">
+            <div ref={exportRef}>
               <button onClick={() => setExportOpen(o => !o)}
                 className="flex items-center gap-2 bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 text-emerald-300 px-4 py-2.5 rounded-xl text-[13px] font-medium transition-all">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -482,7 +484,8 @@ export default function OrdersPage() {
                 <svg className={`w-3 h-3 transition-transform ${exportOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7"/></svg>
               </button>
               {exportOpen && (
-                <div className="absolute right-0 top-full mt-1.5 bg-[#111827] border border-white/[0.08] rounded-xl shadow-2xl shadow-black/40 z-20 py-1 min-w-[200px]">
+                <Floating anchor={exportRef} align="right">
+                <div className="bg-[#111827] border border-white/[0.08] rounded-xl shadow-2xl shadow-black/40 py-1 min-w-[200px]">
                   <button onClick={() => { generateOrderPDF(visibleOrders, 'weekly', parseMonthKey); setExportOpen(false); }}
                     className="w-full text-left px-4 py-2.5 text-[13px] text-slate-300 hover:text-white hover:bg-white/[0.04] flex items-center gap-2.5 transition-colors">
                     <svg className="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -494,6 +497,7 @@ export default function OrdersPage() {
                     Laporan Bulanan
                   </button>
                 </div>
+                </Floating>
               )}
             </div>
           )}
@@ -653,7 +657,7 @@ export default function OrdersPage() {
                         <span className="text-[11px] text-white/25 truncate max-w-[120px]">{order.currentStageName || 'Belum mulai'}</span>
                         <button onClick={e => { e.stopPropagation(); toggleFlow(order.rowIndex); }}
                           title="Lihat alur produksi dari awal sampai finish"
-                          className="shrink-0 inline-flex items-center gap-0.5 text-[10px] font-medium text-indigo-300/70 hover:text-indigo-300 transition-colors">
+                          className="tap shrink-0 inline-flex items-center gap-0.5 text-[10px] font-medium text-indigo-300/70 hover:text-indigo-300 transition-colors">
                           Alur
                           <svg className={`w-3 h-3 transition-transform ${expandedFlow.has(order.rowIndex) ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
                         </button>
@@ -876,8 +880,8 @@ function AccProofingCell({ orderId, value, onSaved, qtyByDate, thisOrderQty }: {
         setOpen(false);
       }
     };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('pointerdown', onClick);
+    return () => document.removeEventListener('pointerdown', onClick);
   }, [open]);
 
   async function commit(newIso: string) {
@@ -923,15 +927,17 @@ function AccProofingCell({ orderId, value, onSaved, qtyByDate, thisOrderQty }: {
       </button>
 
       {open && (
-        <CapacityCalendar
-          value={isoValue}
-          qtyByDate={qtyByDate}
-          thisOrderIso={isoValue}
-          thisOrderQty={thisOrderQty}
-          onPick={commit}
-          onClear={() => commit('')}
-          onClose={() => setOpen(false)}
-        />
+        <Floating anchor={wrapRef}>
+          <CapacityCalendar
+            value={isoValue}
+            qtyByDate={qtyByDate}
+            thisOrderIso={isoValue}
+            thisOrderQty={thisOrderQty}
+            onPick={commit}
+            onClear={() => commit('')}
+            onClose={() => setOpen(false)}
+          />
+        </Floating>
       )}
     </div>
   );
@@ -1114,7 +1120,7 @@ function CapacityCalendar({ value, qtyByDate, thisOrderIso, thisOrderQty, onPick
 
   return (
     <div
-      className="absolute z-50 mt-2 left-0 w-[300px] bg-[var(--surface-1)] border border-[var(--border)] rounded-xl shadow-xl shadow-black/40 p-3"
+      className="w-[300px] bg-[var(--surface-1)] border border-[var(--border)] rounded-xl shadow-xl shadow-black/40 p-3"
       onClick={e => e.stopPropagation()}
     >
       {/* Header */}

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, createContext, useContext } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { dbGet, dbCreate, dbUpdate, dbDelete } from '@/lib/api-db';
 import { useToast } from '@/lib/toast';
@@ -123,10 +123,10 @@ const WO_BAHAN_ROWS = [
    - Kartu <td> perlu data attrs: data-fill-row + data-fill-col.
    - Render <FillHandle onStart={...} /> di corner cell.
 
-   Mekanisme: mousedown di handle → track dragRef + register global
-   mousemove/mouseup. Mousemove: cari <td> di bawah cursor via
-   elementFromPoint, kalau colId cocok update endRow. Mouseup:
-   apply fill dari src → end, cleanup.
+   Mekanisme: pointerdown di handle → track dragRef + register global
+   pointermove/pointerup (mouse, jari, dan stylus). Pointermove: cari <td>
+   di bawah pointer via elementFromPoint, kalau colId cocok update endRow.
+   Pointerup: apply fill dari src → end, cleanup. Pointercancel: batal.
    ───────────────────────────────────────────────────────────────────── */
 type FillPreview = { srcRow: number; colId: string; endRow: number };
 
@@ -138,7 +138,7 @@ function useFillDrag(applyFill: (srcRow: number, endRow: number, colId: string, 
     dragRef.current = { srcRow, colId, value, endRow: srcRow };
     setPreview({ srcRow, colId, endRow: srcRow });
 
-    const onMove = (e: MouseEvent) => {
+    const onMove = (e: PointerEvent) => {
       const el = document.elementFromPoint(e.clientX, e.clientY);
       const td = el && (el as HTMLElement).closest?.('td[data-fill-row]') as HTMLElement | null;
       if (!td || !dragRef.current) return;
@@ -150,19 +150,21 @@ function useFillDrag(applyFill: (srcRow: number, endRow: number, colId: string, 
       setPreview(cur => cur ? { ...cur, endRow: targetRow } : null);
     };
 
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
       const drag = dragRef.current;
       dragRef.current = null;
       setPreview(null);
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      if (drag && drag.endRow !== drag.srcRow) {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
+      if (e.type !== 'pointercancel' && drag && drag.endRow !== drag.srcRow) {
         applyFill(drag.srcRow, drag.endRow, drag.colId, drag.value);
       }
     };
 
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onUp);
   }, [applyFill]);
 
   const isInRange = useCallback((row: number, colId: string): boolean => {
@@ -176,14 +178,17 @@ function useFillDrag(applyFill: (srcRow: number, endRow: number, colId: string, 
   return { beginFill, isInRange, previewSrc: preview?.srcRow ?? null, previewCol: preview?.colId ?? null };
 }
 
-/* Kotak hijau kecil di corner cell — muncul saat hover row. Drag turun
-   (atau naik) untuk copy value ke cell lain di kolom yang sama. */
+/* Kotak hijau kecil di corner cell — muncul saat hover cell. Drag turun
+   (atau naik) untuk copy value ke cell lain di kolom yang sama.
+   Layar sentuh tidak punya hover: kotak muncul di cell yang sedang diisi saja,
+   supaya jari yang menggeser tabel tidak ikut menyalin isi cell. */
 function FillHandle({ onStart, active }: { onStart: () => void; active: boolean }) {
   return (
     <span
-      onMouseDown={e => { e.preventDefault(); e.stopPropagation(); onStart(); }}
+      onMouseDown={e => { e.preventDefault(); e.stopPropagation(); }}
+      onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); onStart(); }}
       title="Drag turun/atas untuk isi otomatis (Excel-style)"
-      className={`absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border border-white/60 cursor-crosshair z-20 transition-opacity ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}
+      className={`absolute bottom-0 right-0 w-2 h-2 bg-emerald-500 border border-white/60 cursor-crosshair z-20 touch-none transition-opacity pointer-coarse:w-5 pointer-coarse:h-5 ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-focus-within:opacity-100 pointer-coarse:group-focus-within:pointer-events-auto'}`}
       style={{ transform: 'translate(1px, 1px)' }}
     />
   );
@@ -1939,9 +1944,9 @@ export default function WorkOrderDetailPage() {
   return (
     <div className="space-y-0 -mt-2">
       {/* Header */}
-      <div className="flex items-start justify-between mb-6">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-6">
         <div className="flex items-start gap-3">
-          <button onClick={() => router.push('/work-orders')} className="mt-2 text-slate-400 hover:text-white transition-colors">
+          <button onClick={() => router.push('/work-orders')} className="tap mt-2 text-slate-400 hover:text-white transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" /></svg>
           </button>
           <div>
@@ -1949,7 +1954,7 @@ export default function WorkOrderDetailPage() {
             <p className="text-sm text-slate-400">{wo.customer_nama}</p>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2">
+        <div className="flex flex-wrap items-center md:flex-col md:items-end gap-2">
           <span className={`text-xs font-medium border px-3 py-1.5 rounded-full ${st.cls}`}>{st.label}</span>
           {/* Tombol 'Import Master Excel' dihilangkan — WO1-W4 sekarang
               di-input langsung via web form. Handler + ref masih ada
@@ -2010,10 +2015,10 @@ export default function WorkOrderDetailPage() {
 
       {/* Tabs */}
       <div className="border-b border-white/[0.06] mb-6">
-        <div className="flex gap-0">
+        <div className="flex gap-0 overflow-x-auto">
           {tabs.map(t => (
             <button key={t.key} onClick={() => setTab(t.key)}
-              className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${tab === t.key ? 'text-white border-blue-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
+              className={`px-4 py-3 text-sm font-medium border-b-2 shrink-0 whitespace-nowrap transition-colors ${tab === t.key ? 'text-white border-blue-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
               {t.label}
             </button>
           ))}
@@ -2021,17 +2026,24 @@ export default function WorkOrderDetailPage() {
       </div>
 
       {/* Tab Content — dikunci (inert) untuk akun view-only supaya tidak bisa
-          edit / tekan "+" tidak sengaja. Header (Download All) tetap aktif. */}
-      <div inert={!canEditWO || undefined} className={!canEditWO ? 'opacity-95' : ''}>
+          edit / tekan "+" tidak sengaja. Header (Download All) tetap aktif.
+          Kuncinya dipasang di isi tiap tab lewat WoLocked. */}
+      <WoLocked.Provider value={!canEditWO}>
+      <div className={!canEditWO ? 'opacity-95' : ''}>
         {tab === 'detail' && <TabDetail wo={woData} />}
         {tab === 'wo1' && <TabWO1 wo={woData} specs={specs} specBahan={specBahan} />}
         {tab === 'wo2' && <TabWO2 wo={woData} gudangItems={gudangItems} specs={specs} specBahan={specBahan} onRegisterExcel={fn => { wo2ExcelRef.current = fn; }} />}
         {tab === 'wo3' && <TabWO3 wo={woData} detailItems={detailItems} specs={specs} specBahan={specBahan} />}
         {tab === 'wo4' && <TabWO4 wo={woData} detailItems={detailItems} specs={specs} specBahan={specBahan} />}
       </div>
+      </WoLocked.Provider>
     </div>
   );
 }
+
+// Akun view-only: `inert` dipasang di toolbar dan di isi tabel, BUKAN di wadah
+// gesernya. Wadah yang ikut inert tidak bisa digeser jari maupun roda mouse.
+const WoLocked = createContext(false);
 
 /* ═══ Tab Detail ═══ */
 function TabDetail({ wo }: { wo: Row }) {
@@ -2158,8 +2170,8 @@ function SearchableBahanSelect({
     const onClick = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) { setOpen(false); setSearch(''); }
     };
-    document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('pointerdown', onClick);
+    return () => document.removeEventListener('pointerdown', onClick);
   }, [open]);
   // Saat dibuka: fokus ke input cari + highlight ke opsi terpilih (atau 0)
   useEffect(() => {
@@ -2255,6 +2267,7 @@ function SearchableBahanSelect({
 
 /* ═══ Tab WO 1 — Lembar Spesifikasi ═══ */
 function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: Row; specs: Row[]; specBahan: Row[] }) {
+  const locked = useContext(WoLocked);
   const [createOpen, setCreateOpen] = useState(false);
   const [specs, setSpecs] = useState(initialSpecs);
   const [allSpecBahan, setAllSpecBahan] = useState(initialSpecBahan);
@@ -3084,7 +3097,7 @@ function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: 
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div inert={locked} className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold text-white">Lembar Spesifikasi</h2>
         {/* Tombol Import Spec (PDF) dihilangkan — WO1 sekarang input
             langsung via form web. Handler + hidden file input dipertahankan
@@ -3415,7 +3428,7 @@ function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: 
 
       {/* Content — empty state or spec cards */}
       {specs.length === 0 ? (
-        <div className="rounded-xl border-2 border-dashed border-white/[0.08] py-14 text-center">
+        <div inert={locked} className="rounded-xl border-2 border-dashed border-white/[0.08] py-14 px-4 text-center">
           <svg className="w-10 h-10 text-slate-600 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
@@ -3434,8 +3447,8 @@ function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: 
       ) : (
         <>
           {/* Spec tabs + actions */}
-          <div className="border-b border-white/[0.06] flex items-center justify-between">
-            <div className="flex">
+          <div inert={locked} className="border-b border-white/[0.06] flex flex-wrap items-center justify-between gap-x-4">
+            <div className="flex flex-wrap min-w-0">
               {specs.map((spec: Row) => (
                 <button key={spec.id} onClick={() => setSelectedSpecId(spec.id)}
                   className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${selectedSpecId === spec.id ? 'text-white border-blue-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
@@ -3446,7 +3459,7 @@ function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: 
             {specs.filter((s: Row) => s.id === selectedSpecId).map((spec: Row) => {
               const isImported = !!spec.imported_file;
               return (
-                <div key={spec.id} className="flex items-center gap-2 pr-1">
+                <div key={spec.id} className="flex flex-wrap items-center gap-2 py-1.5 pr-1">
                   {isImported ? (
                     <>
                       <button onClick={() => openRenameModal(spec)} className="flex items-center gap-1.5 text-xs text-slate-400 border border-white/10 px-3 py-1.5 rounded-lg hover:text-white hover:bg-white/[0.04] transition-colors">Rename</button>
@@ -3486,8 +3499,8 @@ function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: 
             });
             const pjData = parsePj(spec.penanggung_jawab_json);
             return (
-              <div key={spec.id}>
-                <div ref={el => { printRef.current[spec.id] = el; }} className="bg-white rounded-lg p-4 text-black max-w-6xl mx-auto mt-4 border border-black">
+              <div key={spec.id} className="overflow-x-auto mt-4">
+                <div inert={locked} ref={el => { printRef.current[spec.id] = el; }} className="bg-white rounded-lg p-4 text-black min-w-[900px] max-w-6xl mx-auto border border-black">
                   {/* Top bar: AYRES APPAREL | WORK ORDER NO */}
                   <div className="flex items-stretch border-2 border-black">
                     <div className="flex items-center gap-3 flex-1 px-4 py-2 border-r-2 border-black">
@@ -3648,7 +3661,7 @@ function TabWO1({ wo, specs: initialSpecs, specBahan: initialSpecBahan }: { wo: 
       {renameSpec && (
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={() => !renaming && setRenameSpec(null)} />
-          <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md bg-[#0c1120] border border-white/[0.06] rounded-xl shadow-2xl">
+          <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100%-2rem)] max-w-md bg-[#0c1120] border border-white/[0.06] rounded-xl shadow-2xl">
             <div className="px-6 py-5 border-b border-white/[0.06] flex items-center justify-between">
               <h2 className="text-base font-bold text-white">Rename Spec</h2>
               <button onClick={() => !renaming && setRenameSpec(null)} className="text-slate-500 hover:text-white transition-colors p-1">
@@ -4214,7 +4227,7 @@ function EditableHeaderLabel({ id, label, style, onRename }: {
         draggable={false}
         onMouseDown={e => e.stopPropagation()}
         onClick={e => { e.stopPropagation(); e.preventDefault(); setEditing(true); }}
-        className="opacity-50 hover:opacity-100 shrink-0 text-current"
+        className="opacity-50 hover:opacity-100 shrink-0 text-current pointer-coarse:p-2 pointer-coarse:-m-1.5"
       >
         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
       </button>
@@ -4223,6 +4236,7 @@ function EditableHeaderLabel({ id, label, style, onRename }: {
 }
 
 function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?: (fn: (() => void) | null) => void }) {
+  const locked = useContext(WoLocked);
   const toast = useToast();
   const [rows, setRows] = useState<UkuranRow[]>([]);
   const [kolom, setKolom] = useState<Wo2Col[]>(DEFAULT_WO2_KOLOM);
@@ -4317,23 +4331,24 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
   }
 
   // Mini A− / A+ control shown on header hover to resize just that column.
+  // Layar sentuh tidak punya hover: selalu tampil, di baris sendiri di bawah label.
   // stopPropagation so it never triggers the header's drag / sort onClick.
   function headerFontControls(colId: string) {
     return (
-      <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+      <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 inline-flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity pointer-coarse:static pointer-coarse:translate-x-0 pointer-coarse:flex pointer-coarse:justify-center pointer-coarse:gap-1 pointer-coarse:mt-1 pointer-coarse:opacity-100">
         <button
           type="button"
           onMouseDown={e => e.stopPropagation()}
           onClick={e => { e.stopPropagation(); changeHeaderFont(colId, -1); }}
           title="Perkecil font header ini"
-          className="w-4 h-4 rounded grid place-items-center text-[9px] font-bold text-slate-200 bg-black/30 hover:bg-black/60"
+          className="w-4 h-4 pointer-coarse:w-7 pointer-coarse:h-7 rounded grid place-items-center text-[9px] pointer-coarse:text-[11px] font-bold text-slate-200 bg-black/30 hover:bg-black/60"
         >A−</button>
         <button
           type="button"
           onMouseDown={e => e.stopPropagation()}
           onClick={e => { e.stopPropagation(); changeHeaderFont(colId, 1); }}
           title="Perbesar font header ini"
-          className="w-4 h-4 rounded grid place-items-center text-[10px] font-bold text-slate-200 bg-black/30 hover:bg-black/60"
+          className="w-4 h-4 pointer-coarse:w-7 pointer-coarse:h-7 rounded grid place-items-center text-[10px] pointer-coarse:text-[12px] font-bold text-slate-200 bg-black/30 hover:bg-black/60"
         >A+</button>
       </span>
     );
@@ -4577,7 +4592,7 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
         type="button"
         onClick={e => { e.stopPropagation(); setDeleteHeader({ colId, label }); }}
         title={title}
-        className="absolute top-1 right-1 w-4 h-4 rounded-full grid place-items-center text-slate-300 hover:text-white hover:bg-rose-500/50 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+        className="absolute top-1 right-1 w-4 h-4 rounded-full grid place-items-center text-slate-300 hover:text-white hover:bg-rose-500/50 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity pointer-coarse:top-0 pointer-coarse:right-0 pointer-coarse:w-7 pointer-coarse:h-7 pointer-coarse:opacity-100"
       >
         <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -4897,7 +4912,7 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div inert={locked} className="title-row [--title-basis:14rem]">
         <div>
           <h2 className="text-lg font-bold text-white">Detail Ukuran Tim</h2>
           <p className="text-xs text-slate-500 mt-0.5">Customer: <span className="text-slate-300 font-medium">{wo.customer_nama || '-'}</span></p>
@@ -4925,8 +4940,8 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
           bottom edge of the visible box (always on-screen) instead of the
           very bottom of a tall table — no need to scroll to the last row to
           reach it. Vertical scrolling happens inside the box. */}
-      <div className="overflow-auto max-h-[70vh] rounded-xl border border-white/[0.08] bg-[#111827]">
-        <table className="w-full text-xs" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
+      <div className="overflow-auto max-h-[70dvh] rounded-xl border border-white/[0.08] bg-[#111827]">
+        <table inert={locked} className="w-full text-xs" style={{ borderCollapse: 'separate', borderSpacing: 0 }}>
           <thead>
             <tr className="text-slate-200 font-bold text-center" style={{ background: '#065f46' }}>
               <th rowSpan={hasChildren ? 2 : 1} className="border border-white/10 px-2 py-2 w-10">NO</th>
@@ -4970,7 +4985,7 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
                     >
                       {headerDropMarker({ kind: 'column', id: k.id, edge: 'before' })}
                       {headerDropMarker({ kind: 'column', id: k.id, edge: 'after' })}
-                      <span className="inline-flex items-center justify-center gap-1.5 pl-1 pr-5">
+                      <span className="inline-flex items-center justify-center gap-1.5 pl-1 pr-5 pointer-coarse:pr-7">
                         <svg className="w-3 h-3 opacity-60" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                           <path d="M7 4a1 1 0 11-2 0 1 1 0 012 0zm0 6a1 1 0 11-2 0 1 1 0 012 0zm-1 7a1 1 0 100-2 1 1 0 000 2zm9-13a1 1 0 11-2 0 1 1 0 012 0zm-1 7a1 1 0 100-2 1 1 0 000 2zm1 5a1 1 0 11-2 0 1 1 0 012 0z" />
                         </svg>
@@ -5011,7 +5026,7 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
                   >
                     {headerDropMarker({ kind: 'column', id: k.id, edge: 'before' })}
                     {headerDropMarker({ kind: 'column', id: k.id, edge: 'after' })}
-                    <span className="inline-flex items-center justify-center gap-1.5 pl-1 pr-5">
+                    <span className="inline-flex items-center justify-center gap-1.5 pl-1 pr-5 pointer-coarse:pr-7">
                       <svg className="w-3 h-3 opacity-60" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                         <path d="M7 4a1 1 0 11-2 0 1 1 0 012 0zm0 6a1 1 0 11-2 0 1 1 0 012 0zm-1 7a1 1 0 100-2 1 1 0 000 2zm9-13a1 1 0 11-2 0 1 1 0 012 0zm-1 7a1 1 0 100-2 1 1 0 000 2zm1 5a1 1 0 11-2 0 1 1 0 012 0z" />
                       </svg>
@@ -5039,11 +5054,11 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
                             onDrop={e => handleChildDrop(e, k.id, c.id)}
                             onDragEnd={endHeaderDrag}
                             title="Drag untuk ubah urutan sub-kolom. Icon X untuk hapus sub-kolom."
-                            className={`border border-white/10 px-2 py-1 w-16 hover:bg-emerald-800/60 transition-colors relative group select-none cursor-grab active:cursor-grabbing ${isChildDragging ? 'opacity-60' : ''}`}
+                            className={`border border-white/10 px-2 pt-1 pb-5 pointer-coarse:pb-1 w-16 hover:bg-emerald-800/60 transition-colors relative group select-none cursor-grab active:cursor-grabbing ${isChildDragging ? 'opacity-60' : ''}`}
                           >
                             {headerDropMarker({ kind: 'child', parentId: k.id, id: c.id, edge: 'before' })}
                             {headerDropMarker({ kind: 'child', parentId: k.id, id: c.id, edge: 'after' })}
-                            <span className="inline-flex items-center justify-center gap-1 pl-1 pr-5">
+                            <span className="inline-flex items-center justify-center gap-1 pl-1 pr-5 pointer-coarse:pr-7">
                               <svg className="w-3 h-3 opacity-60" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
                                 <path d="M7 4a1 1 0 11-2 0 1 1 0 012 0zm0 6a1 1 0 11-2 0 1 1 0 012 0zm-1 7a1 1 0 100-2 1 1 0 000 2zm9-13a1 1 0 11-2 0 1 1 0 012 0zm-1 7a1 1 0 100-2 1 1 0 000 2zm1 5a1 1 0 11-2 0 1 1 0 012 0z" />
                               </svg>
@@ -5097,7 +5112,7 @@ function TabDetailUkuranTim({ wo, onRegisterExcel }: { wo: Row; onRegisterExcel?
                   );
                 })}
                 <td className="border border-white/10 text-center">
-                  <button onClick={() => removeRow(i)} title="Hapus baris" className="text-rose-500 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
+                  <button onClick={() => removeRow(i)} title="Hapus baris" className="tap text-rose-500 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
                     <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                     </svg>
@@ -5249,6 +5264,7 @@ type PengirimanRow = {
 };
 
 function TabFormPengiriman({ wo }: { wo: Row }) {
+  const locked = useContext(WoLocked);
   const toast = useToast();
   const [rows, setRows] = useState<PengirimanRow[]>([]);
   const [promo, setPromo] = useState('');
@@ -5512,7 +5528,7 @@ function TabFormPengiriman({ wo }: { wo: Row }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div inert={locked} className="title-row [--title-basis:14rem]">
         <div>
           <h2 className="text-lg font-bold text-white">Form Pengiriman</h2>
           <p className="text-[11px] text-slate-500 mt-0.5">Tip: copy dari Excel lalu paste di cell mana saja. Drag <span className="inline-block w-2 h-2 bg-emerald-500 align-middle mx-0.5" /> di corner cell untuk auto-fill (Excel-style).</p>
@@ -5527,8 +5543,8 @@ function TabFormPengiriman({ wo }: { wo: Row }) {
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start">
-        <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-hidden">
-          <table className="w-full text-xs">
+        <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-x-auto overflow-y-hidden">
+          <table inert={locked} className="w-full text-xs">
             <thead>
               <tr className="text-slate-200 font-bold text-center" style={{ background: '#065f46' }}>
                 <th className="border border-white/10 px-2 py-2 w-10">NO</th>
@@ -5576,7 +5592,7 @@ function TabFormPengiriman({ wo }: { wo: Row }) {
                     <input type="checkbox" checked={r.checklist === 1} onChange={e => setField(i, 'checklist', e.target.checked ? 1 : 0)} className="w-4 h-4 accent-emerald-500 cursor-pointer" />
                   </td>
                   <td className="border border-white/10 text-center">
-                    <button onClick={() => removeRow(i)} title="Hapus baris" className="text-rose-500 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
+                    <button onClick={() => removeRow(i)} title="Hapus baris" className="tap text-rose-500 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                       </svg>
@@ -5589,7 +5605,7 @@ function TabFormPengiriman({ wo }: { wo: Row }) {
           </table>
         </div>
 
-        <div className="space-y-4">
+        <div inert={locked} className="space-y-4">
           <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-hidden">
             <div className="text-slate-200 font-bold text-center py-2 text-xs" style={{ background: '#3b82f6' }}>PROMO</div>
             <textarea value={promo} onChange={e => setPromo(e.target.value)} placeholder="Catat promo aktif..." className="w-full min-h-[140px] bg-transparent text-white text-xs px-3 py-2 focus:outline-none resize-none" />
@@ -5613,6 +5629,7 @@ function TabWO4({ wo, specs, specBahan }: { wo: Row; detailItems: Row[]; specs: 
 }
 
 function TabFormPermintaanGudang({ wo, specs, specBahan }: { wo: Row; specs: Row[]; specBahan: Row[] }) {
+  const locked = useContext(WoLocked);
   const toast = useToast();
   // Multi-form: Record<form_no, rows>. Sebelumnya cuma 1 form → sekarang
   // beberapa (misal 1 WO butuh 2 form untuk jersey + pants beda bahan).
@@ -5863,7 +5880,7 @@ function TabFormPermintaanGudang({ wo, specs, specBahan }: { wo: Row; specs: Row
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div inert={locked} className="title-row [--title-basis:14rem]">
         <h2 className="text-lg font-bold text-white">Form Permintaan Gudang</h2>
         <div className="flex items-center gap-2">
           <button onClick={addRow} className="text-xs font-medium text-blue-300 border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 px-3 py-1.5 rounded-lg transition-colors">+ Tambah Baris</button>
@@ -5878,7 +5895,7 @@ function TabFormPermintaanGudang({ wo, specs, specBahan }: { wo: Row; specs: Row
       {/* Form tabs — muncul kalau > 1 form. Kalau cuma 1 form, tab
           hidden supaya UI clean seperti sebelumnya. */}
       {formNos.length > 1 && (
-        <div className="rounded-xl bg-[#111827] border border-white/[0.06] p-2 flex items-center gap-1 flex-wrap">
+        <div inert={locked} className="rounded-xl bg-[#111827] border border-white/[0.06] p-2 flex items-center gap-1 flex-wrap">
           {formNos.map(fn => {
             const isActive = fn === activeForm;
             return (
@@ -5911,7 +5928,7 @@ function TabFormPermintaanGudang({ wo, specs, specBahan }: { wo: Row; specs: Row
       )}
 
       <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-x-auto">
-        <table className="w-full text-xs">
+        <table inert={locked} className="w-full text-xs">
           <thead>
             <tr className="text-slate-200 font-bold text-center" style={{ background: '#f59e0b' }}>
               <th className="border border-white/10 px-2 py-2 w-10" style={{ color: '#0f172a' }}>NO</th>
@@ -5977,7 +5994,7 @@ function TabFormPermintaanGudang({ wo, specs, specBahan }: { wo: Row; specs: Row
                 </td>
                 <td className="border border-white/10 text-center">
                   {!r.isFixed && (
-                    <button onClick={() => removeRow(i)} title="Hapus baris" className="text-rose-500 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
+                    <button onClick={() => removeRow(i)} title="Hapus baris" className="tap text-rose-500 hover:text-rose-300 p-1 rounded hover:bg-rose-500/10">
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}>
                         <path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
                       </svg>

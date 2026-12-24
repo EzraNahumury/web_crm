@@ -70,7 +70,7 @@ export default function CrmDeadlineLockPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-red-500/[0.14] via-orange-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-red-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-red-500/25 to-red-500/5 border border-red-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-red-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -136,8 +136,9 @@ function BoardTable({ group }: { group: Group }) {
         <p className="text-sm font-bold" title={fmtDateShort(group.date)}>{fmtDayYear(group.date)}</p>
       </div>
 
-      {/* Table full-width tanpa scroll horizontal. Setiap tabel dapat
-          seluruh lebar halaman jadi semua kolom kelihatan langsung. */}
+      {/* Setiap tabel dapat seluruh lebar halaman, jadi di layar lebar semua
+          kolom kelihatan langsung. Di layar sempit tabel digeser ke samping. */}
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="bg-cyan-500/90 text-white">
@@ -190,6 +191,7 @@ function BoardTable({ group }: { group: Group }) {
           </tr>
         </tfoot>
       </table>
+      </div>
     </div>
   );
 }

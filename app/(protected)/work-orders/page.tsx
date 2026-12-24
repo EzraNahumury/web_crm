@@ -360,7 +360,7 @@ export default function WorkOrdersPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-blue-500/[0.14] via-cyan-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500/25 to-blue-500/5 border border-blue-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -396,15 +396,15 @@ export default function WorkOrdersPage() {
 
       {/* Search & Filter */}
       <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-3">
-        <div className="flex gap-3 items-center">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap gap-3 items-center">
+          <div className="relative grow basis-64 min-w-0">
             <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
             <input type="text" value={search} onChange={e => setSearch(e.target.value)}
               placeholder="Cari berdasarkan No WO atau Customer..."
               className="w-full bg-transparent border-0 text-white placeholder-slate-500 pl-10 pr-4 py-2.5 text-sm focus:outline-none" />
           </div>
           <select value={customerFilter} onChange={e => setCustomerFilter(e.target.value)}
-            className="bg-white/[0.03] border border-white/10 text-slate-300 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500/40 appearance-none cursor-pointer pr-8 shrink-0">
+            className="bg-white/[0.03] border border-white/10 text-slate-300 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500/40 appearance-none cursor-pointer pr-8 max-w-full grow sm:grow-0">
             <option value="ALL">Semua Customer</option>
             {customers.map(c => <option key={c} value={c}>{c}</option>)}
           </select>

@@ -133,7 +133,7 @@ export default function AnalisaProgressPage({ table, title, accent = 'sky' }: { 
       {/* Hero */}
       <div className={`relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br ${a.grad} to-transparent p-5 sm:p-6`}>
         <div aria-hidden className={`absolute -top-16 -right-16 w-48 h-48 rounded-full ${a.blob} blur-3xl pointer-events-none`} />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${a.chip} border grid place-items-center shrink-0`}>
               <svg className={`w-5 h-5 ${a.icon}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 18L9 11.25l4.306 4.306a11.95 11.95 0 015.814-5.518l2.74-1.22m0 0l-5.94-2.281m5.94 2.28l-2.28 5.941" /></svg>
@@ -241,7 +241,7 @@ export default function AnalisaProgressPage({ table, title, accent = 'sky' }: { 
 
           {/* Summary panel */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="rounded-2xl overflow-hidden border border-white/[0.06]">
+            <div className="rounded-2xl overflow-x-auto border border-white/[0.06]">
               <div className="bg-yellow-200 text-slate-800 text-center py-2 font-bold text-sm">REKAP QTY BULAN {monthLabel.split(' ')[0]}</div>
               <table className="w-full text-sm bg-white text-slate-800">
                 <tbody>
@@ -251,7 +251,7 @@ export default function AnalisaProgressPage({ table, title, accent = 'sky' }: { 
                 </tbody>
               </table>
             </div>
-            <div className="rounded-2xl overflow-hidden border border-orange-500/40">
+            <div className="rounded-2xl overflow-x-auto border border-orange-500/40">
               <div className="bg-orange-400 text-slate-900 text-center py-2 font-bold text-sm uppercase tracking-wider">Grand Total</div>
               <table className="w-full text-sm bg-orange-100 text-slate-900">
                 <tbody>

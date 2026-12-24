@@ -119,7 +119,7 @@ export default function AnalisaCsPage() {
       {/* Hero */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-amber-500/[0.14] via-orange-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-amber-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/25 to-amber-500/5 border border-amber-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-amber-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -341,7 +341,7 @@ function DailyComparisonChart({ daily }: { daily: DailyPoint[] }) {
             Biru = order baru masuk (tanggal_order). Emerald = order yg sudah punya rincian pembayaran (nominal_order &gt; 0). Konv = seberapa cepat rincian dibuat CS Order untuk order hari itu.
           </p>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-200 px-3 py-1.5">
             <span className="text-[10px] font-bold uppercase tracking-widest opacity-70">Masuk</span>
             <span className="text-sm font-bold tabular-nums">{totalMasuk.toLocaleString('id-ID')}</span>

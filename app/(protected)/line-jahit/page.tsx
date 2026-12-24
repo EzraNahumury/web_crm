@@ -538,7 +538,7 @@ export default function LineJahitPage() {
       {/* Hero */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-cyan-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/25 to-cyan-500/5 border border-cyan-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-cyan-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -725,11 +725,15 @@ export default function LineJahitPage() {
       </div>
 
       {/* Tabel Line Jahit — full width */}
-      <div className="rounded-2xl bg-[#111827] border border-white/[0.06]">
+      <div className="@container rounded-2xl bg-[#111827] border border-white/[0.06]">
           <div className="rounded-t-2xl px-4 py-2 bg-[var(--surface-1)] text-[var(--text)] border-b border-[var(--border)] font-bold text-sm tracking-wide">
             BULAN {monthLabel}
           </div>
 
+          {/* Kartu sempit: tabel dapat wadah geser sendiri (header tetap sticky di
+              dalamnya). Kartu lebar: overflow dibiarkan visible, supaya header
+              sticky mengikuti gulir halaman seperti biasa. */}
+          <div className="@max-4xl:overflow-auto @max-4xl:max-h-[75dvh] short:max-h-none">
           <table className="w-full min-w-[720px] text-sm border-collapse">
               <thead style={{ position: 'sticky', top: 0, zIndex: 40 }}>
                 <tr className="text-[var(--text)]">
@@ -754,7 +758,7 @@ export default function LineJahitPage() {
                           type="button"
                           onClick={() => handleDeletePaket(p)}
                           title={`Hapus paket ${p.nama}`}
-                          className="absolute top-0.5 right-0.5 text-rose-600 hover:text-white hover:bg-rose-500 rounded p-0.5 opacity-40 hover:opacity-100 transition-all"
+                          className="tap absolute top-0.5 right-0.5 text-rose-600 hover:text-white hover:bg-rose-500 rounded p-0.5 opacity-40 hover:opacity-100 transition-all"
                         >
                           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -915,11 +919,12 @@ export default function LineJahitPage() {
                 </tfoot>
               )}
             </table>
+          </div>
       </div>
 
       {/* Summary panel — di bawah tabel Line Jahit */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <div className="rounded-2xl overflow-hidden border border-white/[0.06]">
+        <div className="rounded-2xl overflow-x-auto border border-white/[0.06]">
           <div className="bg-yellow-500/25 text-[var(--text)] text-center py-2 font-bold text-sm">
             PENJAHIT INTERNAL BULAN {monthLabel.split(' ')[0]}
           </div>
@@ -936,7 +941,7 @@ export default function LineJahitPage() {
           </table>
         </div>
 
-        <div className="rounded-2xl overflow-hidden border border-orange-500/40">
+        <div className="rounded-2xl overflow-x-auto border border-orange-500/40">
           <div className="bg-orange-500/40 text-[var(--text)] text-center py-2 font-bold text-sm uppercase tracking-wider">
             Grand Total
           </div>
@@ -1071,7 +1076,7 @@ function EditRowModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div className="p-6 space-y-4 max-h-[70dvh] overflow-y-auto">
           <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-3">
             <div>
               <label className="block text-[11px] font-medium text-slate-400 mb-1.5">Tanggal *</label>

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/lib/auth-context';
@@ -309,76 +309,106 @@ const MENU_HREF_MAP: Record<string, string[]> = {
 // Area konten utama + scrollbar horizontal GLOBAL yang SELALU nempel di dasar
 // window (seperti scrollbar vertical selalu di kanan) dan berlaku SEMUA halaman.
 //
-// Kenapa tidak cukup scrollbar native: banyak halaman membungkus tabel lebar di
-// dalam div overflow-x-auto sendiri (mis. Jadwal PPIC per-card), jadi <main>
-// tidak ikut melebar dan scrollbar native main tidak muncul. Solusi: 1 strip
-// scrollbar fixed di dasar viewport yang jadi "proxy" — dia mendeteksi scroll
-// container horizontal yang sedang terlihat (termasuk nested) lalu meng-sync
-// posisinya 2 arah. Selalu tampil (overflow-x: scroll → track kosong saat tidak
-// ada yang bisa digeser).
+// Banyak halaman membungkus tabel lebar di dalam div overflow-x-auto sendiri,
+// jadi scrollbar bawaan <main> tidak muncul. Strip di dasar window ini jadi
+// "proxy": dia memilih scroll container horizontal yang sedang terlihat
+// (termasuk nested, atau <main> sendiri) lalu menyamakan posisinya 2 arah.
 //
-// Guard anti-bug: applying ref + requestAnimationFrame memutus echo loop saat
-// sync; rescan (querySelectorAll + getComputedStyle, mahal) hanya jalan saat
-// struktur berubah (mutation/resize/route), sedangkan repick (pilih target yang
-// terlihat, murah) jalan saat scroll vertical. main di-set overflow-x-hidden
-// supaya tidak ada scrollbar-X native main yang dobel dengan strip ini.
+// <main> HARUS tetap overflow-auto. overflow-x-hidden membuat isi yang lebih
+// lebar dari layar terpotong permanen di HP/iPad. Scrollbar-X bawaannya
+// disembunyikan lewat .content-scroll supaya tidak dobel dengan strip.
+//
+// Scrollbar bawaan perangkat sentuh tebalnya 0px (overlay), jadi di sana strip
+// menggambar pegangannya sendiri yang bisa digeser jari.
+const MIN_THUMB = 44;
+
+function nativeScrollbarSize(): number {
+  const d = document.createElement('div');
+  d.className = 'sticky-scrollx';
+  d.style.cssText = 'position:absolute;visibility:hidden;width:50px;height:50px;overflow:scroll';
+  document.body.appendChild(d);
+  const size = d.offsetHeight - d.clientHeight;
+  d.remove();
+  return size;
+}
+
 function ContentScroll({ children }: { children: React.ReactNode }) {
   const mainRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
+  const thumbRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLElement | null>(null);
   const candidatesRef = useRef<HTMLElement[]>([]);
   const applying = useRef(false);
-  const [spacerW, setSpacerW] = useState(0);
-  const [geo, setGeo] = useState<{ left: number; width: number }>({ left: 0, width: 0 });
+  const dragRef = useRef<number | null>(null); // jarak jari ke tepi kiri pegangan
+  const [overlay, setOverlay] = useState(false);
+  const [ratio, setRatio] = useState(1); // bagian isi yang terlihat; 1 = muat semua
   const pathname = usePathname();
+
+  // Samakan posisi strip dengan target.
+  const syncBar = useCallback(() => {
+    const bar = barRef.current, t = targetRef.current, thumb = thumbRef.current;
+    if (!bar || !t) return;
+    const tMax = t.scrollWidth - t.clientWidth;
+    if (tMax <= 0) return;
+    const pos = t.scrollLeft / tMax;
+    if (thumb) {
+      thumb.style.transform = `translateX(${pos * (bar.clientWidth - thumb.offsetWidth)}px)`;
+      return;
+    }
+    const bMax = bar.scrollWidth - bar.clientWidth;
+    // Selisih < 1px = gema dari strip yang sedang digeser user, jangan dibalas.
+    if (bMax <= 0 || Math.abs(bar.scrollLeft - pos * bMax) < 1) return;
+    applying.current = true;
+    bar.scrollLeft = pos * bMax;
+    requestAnimationFrame(() => { applying.current = false; });
+  }, []);
 
   useEffect(() => {
     const main = mainRef.current;
     const bar = barRef.current;
     if (!main || !bar) return;
 
-    const horizScrollable = (el: HTMLElement) => el.scrollWidth - el.clientWidth > 2;
+    const overflowOf = (el: HTMLElement) => el.scrollWidth - el.clientWidth;
 
-    // Mahal: kumpulkan semua elemen dalam main yang container scroll horizontal.
+    const setTarget = (el: HTMLElement | null) => {
+      targetRef.current = el;
+      setRatio(el ? el.clientWidth / el.scrollWidth : 1);
+      syncBar();
+    };
+
+    // Tandai scroller yang masih punya isi di sisi kanan (tepi memudar, globals.css).
+    const markMore = (el: HTMLElement) => {
+      el.toggleAttribute('data-more', overflowOf(el) - el.scrollLeft > 2);
+    };
+
+    // Mahal: kumpulkan semua container scroll horizontal di dalam main.
     const rescan = () => {
       const found: HTMLElement[] = [];
-      for (const el of Array.from(main.querySelectorAll<HTMLElement>('*'))) {
-        if (!horizScrollable(el)) continue;
+      for (const el of Array.from(main.querySelectorAll<HTMLElement>('[class*="overflow"],[style*="overflow"]'))) {
         const ox = getComputedStyle(el).overflowX;
-        if (ox !== 'auto' && ox !== 'scroll') continue;
-        found.push(el);
+        if ((ox !== 'auto' && ox !== 'scroll') || el.classList.contains('sticky-scrollx')) continue;
+        markMore(el);
+        if (overflowOf(el) > 2) found.push(el);
       }
       candidatesRef.current = found;
+      setOverlay(nativeScrollbarSize() < 2);
       repick();
     };
 
-    // Murah: pilih target yang paling "kelihatan" + punya overflow terbesar,
-    // update geometri strip + lebar spacer (biar proporsi thumb = proporsi target).
+    // Murah: pilih target yang terlihat dengan overflow terbesar.
     const repick = () => {
       const mr = main.getBoundingClientRect();
-      const vh = window.innerHeight;
       let best: HTMLElement | null = null;
       let bestOv = 2;
       for (const el of candidatesRef.current) {
-        const ov = el.scrollWidth - el.clientWidth;
-        if (ov <= 2) continue;
+        const ov = overflowOf(el);
+        if (ov <= bestOv) continue;
         const r = el.getBoundingClientRect();
-        if (r.width < 40) continue;
-        if (r.bottom < mr.top + 8 || r.top > vh - 8) continue; // tidak terlihat vertikal
-        if (ov > bestOv) { bestOv = ov; best = el; }
+        if (r.width < 40 || r.bottom < mr.top + 8 || r.top > mr.bottom - 8) continue;
+        bestOv = ov; best = el;
       }
-      // main sendiri (overflow level-halaman) ikut dipertimbangkan.
-      const mov = main.scrollWidth - main.clientWidth;
-      if (mov > bestOv) { bestOv = mov; best = main; }
-      targetRef.current = best;
-      const barClient = main.clientWidth;
-      // Set hanya kalau berubah → hindari render + re-sync tiap frame scroll vertical.
-      setGeo(prev => (prev.left === mr.left && prev.width === barClient) ? prev : { left: mr.left, width: barClient });
-      if (best) {
-        setSpacerW(Math.max(barClient + 1, Math.round(barClient * (best.scrollWidth / best.clientWidth))));
-      } else {
-        setSpacerW(0);
-      }
+      if (overflowOf(main) > bestOv) best = main;
+      setTarget(best);
     };
 
     // rAF-throttle untuk repick (scroll vertical), timeout-debounce untuk rescan.
@@ -393,34 +423,23 @@ function ContentScroll({ children }: { children: React.ReactNode }) {
       rescanT = window.setTimeout(rescan, 120);
     };
 
-    const mirrorTargetToBar = () => {
-      if (applying.current) return;
-      const t = targetRef.current;
-      if (!t) return;
-      const bMax = bar.scrollWidth - bar.clientWidth;
-      const tMax = t.scrollWidth - t.clientWidth;
-      if (bMax <= 0 || tMax <= 0) return;
-      applying.current = true;
-      bar.scrollLeft = (t.scrollLeft / tMax) * bMax;
-      requestAnimationFrame(() => { applying.current = false; });
-    };
-
     // scroll descendant tidak bubble → tangkap di fase capture.
+    let lastTop = main.scrollTop;
     const onCaptureScroll = (e: Event) => {
-      const el = e.target as HTMLElement;
-      if (!(el instanceof HTMLElement) || el === bar) return;
-      if (el === main) scheduleRepick();         // scroll vertical → re-pilih target terlihat
-      if (horizScrollable(el)) {
-        if (el !== main) targetRef.current = el;  // adopsi scroller yang digeser user
-        mirrorTargetToBar();
-      }
+      const el = e.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el === main && main.scrollTop !== lastTop) { lastTop = main.scrollTop; scheduleRepick(); }
+      if (el.classList.contains('sticky-scrollx') || overflowOf(el) <= 2) return;
+      if (el !== main) markMore(el);
+      if (el === targetRef.current) syncBar();
+      else if (el !== main) setTarget(el); // adopsi scroller yang digeser user
     };
 
     rescan();
     const ro = new ResizeObserver(scheduleRescan);
     ro.observe(main);
     const mo = new MutationObserver(scheduleRescan);
-    mo.observe(main, { childList: true, subtree: true, attributes: true });
+    mo.observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     window.addEventListener('resize', scheduleRescan);
     main.addEventListener('scroll', onCaptureScroll, true);
     const t0 = window.setTimeout(rescan, 160); // setelah transisi route paint
@@ -434,60 +453,62 @@ function ContentScroll({ children }: { children: React.ReactNode }) {
       window.clearTimeout(rescanT);
       window.clearTimeout(t0);
     };
-  }, [pathname]);
+  }, [pathname, syncBar]);
 
-  // Setelah spacer/geo berubah (render baru), selaraskan posisi strip ke target.
-  useEffect(() => {
-    const bar = barRef.current, t = targetRef.current;
-    if (!bar || !t) return;
-    const bMax = bar.scrollWidth - bar.clientWidth;
-    const tMax = t.scrollWidth - t.clientWidth;
-    if (bMax <= 0 || tMax <= 0) return;
-    applying.current = true;
-    bar.scrollLeft = (t.scrollLeft / tMax) * bMax;
-    requestAnimationFrame(() => { applying.current = false; });
-  }, [spacerW, geo]);
+  // Setelah lebar pegangan berubah (render baru), selaraskan lagi posisinya.
+  useEffect(() => { syncBar(); }, [ratio, overlay, syncBar]);
 
-  // Drag strip → geser target (ratio, karena lebar strip ≠ lebar target).
+  // Strip bawaan digeser → geser target (rasio, karena lebar strip ≠ lebar target).
   const onBarScroll = () => {
-    if (applying.current) return;
     const bar = barRef.current, t = targetRef.current;
-    if (!bar || !t) return;
+    if (overlay || applying.current || !bar || !t) return;
     const bMax = bar.scrollWidth - bar.clientWidth;
-    const tMax = t.scrollWidth - t.clientWidth;
-    if (bMax <= 0 || tMax <= 0) return;
-    applying.current = true;
-    t.scrollLeft = (bar.scrollLeft / bMax) * tMax;
-    requestAnimationFrame(() => { applying.current = false; });
+    if (bMax > 0) t.scrollLeft = (bar.scrollLeft / bMax) * (t.scrollWidth - t.clientWidth);
   };
+
+  // Strip gambar sendiri: tekan di mana saja lalu geser.
+  const dragTo = (clientX: number) => {
+    const bar = barRef.current, t = targetRef.current, thumb = thumbRef.current;
+    if (!bar || !t || !thumb || dragRef.current === null) return;
+    const room = bar.clientWidth - thumb.offsetWidth;
+    if (room <= 0) return;
+    const x = clientX - bar.getBoundingClientRect().left - dragRef.current;
+    t.scrollLeft = Math.min(1, Math.max(0, x / room)) * (t.scrollWidth - t.clientWidth);
+  };
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const thumb = thumbRef.current;
+    if (!overlay || !thumb) return;
+    const r = thumb.getBoundingClientRect();
+    dragRef.current = e.clientX >= r.left && e.clientX <= r.right ? e.clientX - r.left : r.width / 2;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragTo(e.clientX);
+  };
+  const endDrag = () => { dragRef.current = null; };
 
   return (
     <>
-      <main ref={mainRef} className="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
-        <div className="max-w-[1400px] mx-auto px-6 pt-6 pb-10 animate-fade-in">
+      <main ref={mainRef} className="content-scroll flex-1 min-w-0 min-h-0 overflow-auto">
+        <div className="max-w-[1400px] mx-auto px-4 pt-4 sm:px-6 sm:pt-6 pb-10 animate-fade-in">
           {children}
         </div>
       </main>
-      {/* Strip scrollbar-X global — fixed di dasar window, selalu tampil. */}
+      {/* Strip scrollbar-X global: baris terakhir kolom konten, jadi selalu di
+          dasar window dan tidak menutupi isi. */}
       <div
         ref={barRef}
         onScroll={onBarScroll}
+        onPointerDown={onPointerDown}
+        onPointerMove={e => dragTo(e.clientX)}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         aria-hidden
-        className="sticky-scrollx"
-        style={{
-          position: 'fixed',
-          bottom: 0,
-          left: geo.left,
-          width: geo.width || '100%',
-          height: 14,
-          overflowX: 'scroll',
-          overflowY: 'hidden',
-          zIndex: 25,
-          background: 'var(--sidebar)',
-          borderTop: '1px solid rgba(255,255,255,0.06)',
-        }}
+        className={`sticky-scrollx shrink-0 border-t border-[var(--border-soft)] bg-[var(--sidebar)] ${
+          overlay ? 'h-5 overflow-hidden touch-none flex items-center' : 'h-[14px] overflow-x-scroll overflow-y-hidden'
+        }`}
       >
-        <div style={{ width: spacerW, height: 1 }} />
+        {overlay
+          ? ratio < 1 && <div ref={thumbRef} className="scrollx-thumb h-2 rounded-full" style={{ width: `max(${MIN_THUMB}px, ${ratio * 100}%)` }} />
+          : <div className="h-px" style={{ width: ratio < 1 ? `${100 / ratio}%` : 0 }} />}
       </div>
     </>
   );
@@ -566,12 +587,12 @@ function AdminLayout({ user, logout, children }: {
   const filteredNav = ADMIN_NAV.filter(hasMenuAccess);
 
   return (
-    <div className="flex h-screen bg-[var(--bg)]">
+    <div className="flex h-dvh bg-[var(--bg)]">
       {/* Mobile overlay */}
-      {mobileOpen && <div className="fixed inset-0 bg-black/60 z-40 lg:hidden" onClick={() => setMobileOpen(false)} />}
+      {mobileOpen && <div className="fixed inset-0 bg-black/60 z-40 side:hidden" onClick={() => setMobileOpen(false)} />}
 
       {/* ── Sidebar ── */}
-      <aside className={`fixed lg:static inset-y-0 left-0 z-50 w-[244px] bg-[var(--sidebar)] border-r border-white/[0.06] flex flex-col shrink-0 transform transition-transform duration-200 ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
+      <aside className={`fixed side:static inset-y-0 left-0 z-50 w-[272px] max-w-[85vw] side:w-[244px] bg-[var(--sidebar)] border-r border-white/[0.06] flex flex-col shrink-0 short:overflow-y-auto transform transition-transform duration-200 ${mobileOpen ? 'translate-x-0' : '-translate-x-full side:translate-x-0'}`}>
         {/* Logo — versi baru: logo + wordmark side-by-side, halus,
             tidak ada border pembatas yang berat. */}
         <div className="px-5 h-[72px] flex items-center gap-2 shrink-0">
@@ -586,7 +607,7 @@ function AdminLayout({ user, logout, children }: {
 
         {/* Navigation — spacing lebih longgar, active state pakai
             gradient tipis + indicator kiri, hover state halus. */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-0.5">
+        <nav className="flex-1 overflow-y-auto short:flex-none short:overflow-visible px-3 py-4 space-y-0.5">
           <p className="px-3 pb-2 text-[10px] font-semibold text-slate-600 uppercase tracking-widest">Menu</p>
           {filteredNav.map((item) => {
             if (item.children) {
@@ -709,9 +730,9 @@ function AdminLayout({ user, logout, children }: {
         {/* Top bar — sticky, kompak, hanya menampilkan trigger mobile
             dan user chip. Nama page tidak duplicate — heading page-level
             sudah ada di masing-masing route. */}
-        <header className="shrink-0 h-14 flex items-center justify-between px-6 border-b border-white/[0.06] bg-[var(--sidebar)] sticky top-0 z-30 backdrop-blur">
+        <header className="shrink-0 h-14 short:h-12 flex items-center justify-between px-4 sm:px-6 border-b border-white/[0.06] bg-[var(--sidebar)] sticky top-0 z-30 backdrop-blur">
           <button
-            className="lg:hidden text-slate-400 hover:text-white hover:bg-white/[0.04] transition-colors p-1.5 rounded-lg"
+            className="side:hidden text-slate-400 hover:text-white hover:bg-white/[0.04] transition-colors p-3 -ml-3 rounded-lg"
             onClick={() => setMobileOpen(true)}
             aria-label="Buka menu"
           >
@@ -727,7 +748,7 @@ function AdminLayout({ user, logout, children }: {
             </div>
             <button
               onClick={() => setChangePwOpen(true)}
-              className="text-slate-500 hover:text-blue-300 hover:bg-blue-500/10 transition-colors p-1.5 rounded-lg"
+              className="text-slate-500 hover:text-blue-300 hover:bg-blue-500/10 transition-colors p-1.5 pointer-coarse:p-3 rounded-lg"
               title="Ganti Password"
             >
               <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -736,7 +757,7 @@ function AdminLayout({ user, logout, children }: {
             </button>
             <button
               onClick={handleLogout}
-              className="text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors p-1.5 rounded-lg"
+              className="text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors p-1.5 pointer-coarse:p-3 rounded-lg"
               title="Keluar"
             >
               <svg className="w-[18px] h-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6a2.25 2.25 0 00-2.25 2.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3 0l3-3m0 0l-3-3m3 3H9" /></svg>

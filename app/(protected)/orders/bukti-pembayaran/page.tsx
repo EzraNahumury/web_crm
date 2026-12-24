@@ -166,8 +166,8 @@ export default function BuktiPembayaranPage() {
     const onDoc = (e: MouseEvent) => {
       if (orderBoxRef.current && !orderBoxRef.current.contains(e.target as Node)) setOrderOpen(false);
     };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('pointerdown', onDoc);
+    return () => document.removeEventListener('pointerdown', onDoc);
   }, [orderOpen]);
 
   function pickOrder(o: Row) {

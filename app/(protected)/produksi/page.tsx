@@ -1317,6 +1317,7 @@ export default function ProduksiPage() {
       <div className="space-y-4 pt-6">
         {/* Antrian Section (one-click finish + advance) */}
         <div className="rounded-xl bg-[#111827] border border-white/[0.06] p-6 space-y-4">
+          <div className="title-row [--title-basis:14rem]">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-emerald-500/10 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.5}><path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -1342,6 +1343,7 @@ export default function ProduksiPage() {
                 )}
               </div>
             </div>
+          </div>
             {tersediaLateCount > 0 && (() => {
               // Tampilkan jumlah pcs kalau stage aktif punya kapasitas
               // per pcs (Printing Layout ke bawah). Stage per-WO (Proofing)
@@ -1662,7 +1664,7 @@ export default function ProduksiPage() {
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={closeRejectModal} />
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className={`w-full ${rejectTipe === 'WITH_BAHAN' ? 'max-w-4xl' : 'max-w-md'} bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92vh]`}>
+            <div className={`w-full ${rejectTipe === 'WITH_BAHAN' ? 'max-w-4xl' : 'max-w-md'} bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92dvh]`}>
               <div className="px-6 py-5 border-b border-white/[0.06] flex items-center justify-between shrink-0">
                 <div>
                   <h3 className="text-base font-semibold text-white">Reject di Tahap {activeStage}</h3>
@@ -1718,7 +1720,7 @@ export default function ProduksiPage() {
                       </span>
                     </div>
                     <div className="border border-white/10 rounded-lg overflow-hidden">
-                      <div className="overflow-x-auto max-h-[52vh] overflow-y-auto">
+                      <div className="overflow-x-auto max-h-[52dvh] overflow-y-auto">
                         <table className="w-full min-w-[640px] text-xs">
                           <thead className="sticky top-0 bg-[#0d1117] z-10">
                             <tr className="border-b border-white/10">
@@ -1819,7 +1821,7 @@ export default function ProduksiPage() {
         <>
           <div className="fixed inset-0 bg-black/50 z-40" onClick={pelunasanSaving ? undefined : closePelunasanModal} />
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div className="w-full max-w-lg bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92vh]">
+            <div className="w-full max-w-lg bg-[#111827] border border-white/[0.06] rounded-xl shadow-2xl shadow-black/50 flex flex-col max-h-[92dvh]">
               <div className="px-6 py-4 border-b border-white/[0.06] flex items-start justify-between shrink-0">
                 <div>
                   <h3 className="text-base font-semibold text-white">Upload Bukti Pelunasan</h3>
@@ -2017,7 +2019,7 @@ function VisualisasiModal({ onClose, progress, wos, stages }: VisualisasiModalPr
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60]" onClick={onClose} />
       <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 overflow-y-auto pointer-events-none">
         <div
-          className="bg-[#0f1626] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-5xl my-8 flex flex-col max-h-[92vh] pointer-events-auto"
+          className="bg-[#0f1626] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-5xl my-8 flex flex-col max-h-[92dvh] pointer-events-auto"
           onClick={e => e.stopPropagation()}
         >
           {/* Header */}
@@ -2244,7 +2246,7 @@ function ViewsModal({ woId, onClose }: { woId: number; onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-6xl w-full max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-6xl w-full max-h-[92dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div>
             <h3 className="text-lg font-bold text-white">Desain Mock Up & Pattern</h3>

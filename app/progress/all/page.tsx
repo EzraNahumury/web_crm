@@ -8,9 +8,9 @@
 // memakai body dari kit (data /api/public/progress); slide "Proses" memakai
 // ProcessSection (data /api/public/pic?pic=all). Publik, tema terang.
 
-import { useCallback, useEffect, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import {
-  useProgressFeed, KIT_STYLE, LoadingBody, SlaCard,
+  useProgressFeed, clockParts, KIT_STYLE, LoadingBody, SlaCard,
   PoinSlaBody, ReportTableBody, RejectBody, DeadlineBody, TelatBody,
   type Feed as BoardFeed,
 } from '@/components/progress/kit';
@@ -18,8 +18,6 @@ import { ProcessSection, type Feed as PicFeed } from '@/components/progress/PicV
 
 const SLIDE_MS = 20_000; // auto-ganti slide tiap 20 detik
 const PIC_POLL_MS = 30_000;
-const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
 // Slide "Papan" (urut sesuai board /progress/harian).
 const BOARD: { label: string; Body: ComponentType<{ feed: BoardFeed }> }[] = [
@@ -31,7 +29,7 @@ const BOARD: { label: string; Body: ComponentType<{ feed: BoardFeed }> }[] = [
 ];
 
 function pill(active: boolean): string {
-  return `px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${active
+  return `px-3 py-1.5 max-lg:py-2 rounded-lg text-xs font-bold border transition-colors ${active
     ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
     : 'bg-white text-slate-500 border-slate-300 hover:text-slate-800 hover:border-slate-400'}`;
 }
@@ -66,21 +64,32 @@ export default function ProgressAllPage() {
   const boardSlide = isBoard ? BOARD[idx] : null;
   const proc = !isBoard ? procs[idx - BOARD.length] : null;
 
-  const clock = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const dateLabel = `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MON_SHORT[now.getMonth()]} ${now.getFullYear()}`;
+  const clock = clockParts(now);
+
+  // Layar kecil: tab jadi satu baris yang digeser. Tab aktif dibawa ke tengah.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const center = () => {
+      const box = tabsRef.current, el = box?.querySelector<HTMLElement>('[aria-current]');
+      if (box && el) box.scrollTo({ left: el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2 });
+    };
+    center();
+    window.addEventListener('resize', center);
+    return () => window.removeEventListener('resize', center);
+  }, [idx, total]);
 
   return (
     <div className="fixed inset-0 flex flex-col text-slate-800 select-none" style={{ background: isBoard ? '#ffffff' : '#f1f5f9' }}>
       <style>{KIT_STYLE}</style>
 
       {/* Header */}
-      <header className="shrink-0 flex items-center justify-between px-6 sm:px-10 pt-4 pb-2">
+      <header className="shrink-0 flex items-center justify-between max-lg:gap-3 px-6 sm:px-10 max-lg:px-4 pt-4 pb-2 short:pt-2">
         <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo/new%20logo.png" alt="AYRES" className="h-9 w-auto object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+          <img src="/logo/new%20logo.png" alt="AYRES" className="h-9 w-auto object-contain max-sm:hidden" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
           <div className="leading-none">
             <div className="font-black tracking-[0.18em] text-indigo-600 text-xl">AYRES</div>
-            <div className="tracking-[0.32em] text-slate-400 font-semibold mt-1 text-[10px]">PRODUCTION LIVE</div>
+            <div className="tracking-[0.32em] text-slate-400 font-semibold mt-1 text-[10px] max-sm:hidden">PRODUCTION LIVE</div>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -90,28 +99,28 @@ export default function ProgressAllPage() {
             <span className="text-slate-400 tabular-nums font-semibold text-xs">{secsAgo === null ? '—' : `${secsAgo}s`}</span>
           </div>
           <div className="text-right leading-none">
-            <div className="font-black text-slate-900 tabular-nums text-2xl sm:text-3xl">{clock}</div>
-            <div className="text-slate-500 font-semibold mt-1 text-xs">{dateLabel}</div>
+            <div className="font-black text-slate-900 tabular-nums text-2xl sm:text-3xl">{clock.hh}:{clock.mm}</div>
+            <div className="text-slate-500 font-semibold mt-1 text-xs">{clock.date}</div>
           </div>
         </div>
       </header>
 
       {/* Tab bar gabungan (Papan + Proses) */}
-      <div className="shrink-0 px-6 sm:px-10 pb-2">
-        <div className="flex items-center gap-2">
+      <div className="shrink-0 px-6 sm:px-10 max-lg:px-4 pb-2">
+        <div className="flex items-center gap-2 max-lg:flex-wrap short:flex-nowrap">
           <button onClick={() => go(idx - 1)} aria-label="Slide sebelumnya" className="shrink-0 w-9 h-9 grid place-items-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-400 font-bold">‹</button>
-          <div className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0">
+          <div ref={tabsRef} className="flex items-center gap-1.5 flex-wrap flex-1 min-w-0 max-lg:relative max-lg:order-last max-lg:basis-full max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:*:shrink-0 short:order-none short:basis-0">
             {BOARD.map((s, i) => (
-              <button key={`b-${i}`} onClick={() => go(i)} className={pill(i === idx)}>{s.label}</button>
+              <button key={`b-${i}`} onClick={() => go(i)} aria-current={i === idx || undefined} className={pill(i === idx)}>{s.label}</button>
             ))}
             {procs.length > 0 && <span className="mx-1 w-px h-5 bg-slate-300 shrink-0" />}
             {procs.map((p, i) => {
               const gi = BOARD.length + i;
-              return <button key={p.key} onClick={() => go(gi)} className={pill(gi === idx)}>{p.label}</button>;
+              return <button key={p.key} onClick={() => go(gi)} aria-current={gi === idx || undefined} className={pill(gi === idx)}>{p.label}</button>;
             })}
           </div>
           <button onClick={() => go(idx + 1)} aria-label="Slide berikutnya" className="shrink-0 w-9 h-9 grid place-items-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:text-slate-900 hover:border-slate-400 font-bold">›</button>
-          <span className="shrink-0 flex items-center gap-2 rounded-full bg-white border border-slate-200 px-3 py-1.5">
+          <span className="shrink-0 flex items-center gap-2 rounded-full bg-white border border-slate-200 px-3 py-1.5 max-lg:ml-auto">
             <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-wider">Auto · 20s</span>
             <span className="text-xs font-bold text-slate-500 tabular-nums">{Math.min(idx + 1, total)}/{total}</span>
           </span>
@@ -119,7 +128,7 @@ export default function ProgressAllPage() {
       </div>
 
       {/* Konten slide aktif */}
-      <main className={`flex-1 min-h-0 mx-4 sm:mx-6 mb-4 ${isBoard ? 'overflow-hidden rounded-2xl border border-slate-200 bg-white/70 tv-card' : 'overflow-y-auto'}`}>
+      <main className={`flex-1 min-h-0 mx-4 sm:mx-6 mb-4 max-lg:mx-3 max-lg:mb-3 ${isBoard ? 'overflow-hidden max-lg:overflow-y-auto rounded-2xl border border-slate-200 bg-white/70 tv-card' : 'overflow-y-auto'}`}>
         {isBoard ? (
           board ? (
             <div key={idx} className="tv-fade h-full">{boardSlide && <boardSlide.Body feed={board} />}</div>

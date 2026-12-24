@@ -453,7 +453,7 @@ export default function ProgressLinePage({ table, title, accent, ops }: {
     <div className="space-y-5">
       {/* Hero */}
       <div className={`relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br ${a.heroGrad} to-transparent p-5 sm:p-6`}>
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${a.iconBg} border grid place-items-center shrink-0`}>
               <svg className={`w-5 h-5 ${a.iconText}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" /></svg>
@@ -719,7 +719,7 @@ export default function ProgressLinePage({ table, title, accent, ops }: {
                           )}
                           {hasEksekusi && (
                             <>
-                              <label className="flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer select-none">
+                              <label className="tap flex items-center gap-1 text-[10px] text-slate-600 cursor-pointer select-none">
                                 <input type="checkbox" checked={r.eksekusi} onChange={e => updateOpsRow(r, { eksekusi: e.target.checked })} className="accent-emerald-600" />
                                 {isPress ? 'Eksekusi' : 'Dilanjut'}
                               </label>
@@ -863,7 +863,7 @@ export default function ProgressLinePage({ table, title, accent, ops }: {
                               )}
                               {hasEksekusi && (
                                 <>
-                                  <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                                  <label className="tap flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
                                     <input type="checkbox" checked={r.eksekusi} onChange={e => updateOpsRow(r, { eksekusi: e.target.checked })} className="accent-emerald-500 w-3.5 h-3.5" />
                                     {isPress ? 'Eksekusi' : 'Dilanjut'}
                                   </label>
@@ -1097,8 +1097,8 @@ function CustomerNameInput({ value, onChange, customers, ringCls }: {
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('pointerdown', onDoc);
+    return () => document.removeEventListener('pointerdown', onDoc);
   }, [open]);
   return (
     <div ref={boxRef} className="relative">
@@ -1202,7 +1202,7 @@ function EditProgressModal({ row, paketList, accent, customers, onCancel, onSave
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onCancel}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-4" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92dvh] overflow-y-auto p-6 space-y-4" onClick={e => e.stopPropagation()}>
         <h3 className="text-lg font-bold text-white">Edit Baris</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
@@ -1345,7 +1345,7 @@ function PressPendinganSection({ accent, customers }: { accent: ProgressAccent; 
           <input type="text" value={catatan} onChange={e => setCatatan(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') add(); }}
             placeholder="Catatan kendala, mis. mesin 2 macet / kurang kain warna navy..."
-            className={`flex-1 bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none ${accent.ring}`} />
+            className={`flex-1 min-w-0 bg-[#0d1117] border border-white/10 text-white text-sm rounded-lg px-3 py-2 focus:outline-none ${accent.ring}`} />
           <button onClick={add} disabled={saving}
             className={`inline-flex items-center gap-2 ${accent.addBtn} disabled:opacity-40 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors shadow-lg shrink-0`}>
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.25}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>

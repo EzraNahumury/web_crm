@@ -417,7 +417,7 @@ export default function StokPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-teal-500/[0.14] via-emerald-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-teal-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-teal-500/25 to-teal-500/5 border border-teal-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-teal-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -435,7 +435,7 @@ export default function StokPage() {
             {/* Periode mutasi untuk PDF (opsional). Kosong = kumulatif. */}
             <div className="flex flex-col">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Periode PDF (ops.)</label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input type="date" value={pdfFrom} max={pdfTo || undefined} onChange={e => setPdfFrom(e.target.value)}
                   className="bg-[#111827] border border-white/10 text-white text-xs rounded-lg px-2.5 py-2 focus:outline-none focus:border-teal-500/40 date-input" />
                 <span className="text-slate-500 text-xs">s/d</span>
@@ -768,7 +768,7 @@ export default function StokPage() {
           <div className="rounded-2xl bg-[#111827] border border-white/[0.06] p-3 space-y-3">
             <div className="flex flex-wrap items-center gap-3">
               {/* Segmented tipe */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/[0.06]">
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[#0d1117] border border-white/[0.06]">
                 {([
                   { key: 'all' as const, label: 'Semua' },
                   { key: 'masuk' as const, label: 'Barang Masuk' },
@@ -785,7 +785,7 @@ export default function StokPage() {
                 ))}
               </div>
               {/* Rentang tanggal */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="text-[11px] font-medium text-slate-400">Dari</label>
                 <input type="date" value={adjFrom} max={adjTo || undefined} onChange={e => setAdjFrom(e.target.value)}
                   className="bg-[#0d1117] border border-white/10 text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500/40 date-input" />
@@ -1049,7 +1049,7 @@ function DataBarangModal({ onClose, onSaved, barangList, stokList, tipeBarangLis
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-[#0f1626] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f1626] border border-white/[0.08] rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92dvh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/[0.06] bg-gradient-to-r from-blue-500/[0.08] to-transparent shrink-0">
           <div className="flex items-center gap-3">

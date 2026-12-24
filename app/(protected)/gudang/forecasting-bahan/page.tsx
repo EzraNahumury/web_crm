@@ -213,7 +213,7 @@ export default function ForecastingBahanPage() {
       {/* Hero header */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-blue-500/[0.14] via-cyan-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="relative title-row">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-500/25 to-blue-500/5 border border-blue-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-blue-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -572,7 +572,7 @@ function RekapModal({ wos, forecastBahan, satuanMap, tglFrom, tglTo, onClose }: 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         {/* Header */}
         <div className="flex items-start justify-between px-6 py-4 border-b border-white/10">
           <div className="min-w-0">
@@ -647,7 +647,7 @@ function RekapTable({ aggs, qtyStr, totalPcs }: { aggs: RekapAgg[]; qtyStr: (n: 
   const grand = aggs.reduce((s, a) => s + a.total, 0);
   const grandPcs = aggs.reduce((s, a) => s + a.pcsSum, 0);
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-hidden">
+    <div className="rounded-xl border border-white/[0.08] bg-[#111827] overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-white/[0.06] bg-white/[0.015] text-[10px] text-slate-500 font-semibold uppercase tracking-widest">
@@ -982,7 +982,7 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="bg-[#0f172a] border border-white/10 rounded-2xl shadow-2xl max-w-5xl w-full max-h-[92dvh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-white truncate">Forecasting Bahan (WO 4)</h3>
@@ -1150,7 +1150,7 @@ function Wo4ForecastModal({ wo, onClose, onSaved }: {
           <p className="text-[11px] text-slate-500">
             Forecasting = perkiraan kebutuhan. <span className="text-slate-400 font-medium">Tidak mengurangi stok asli.</span>
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button onClick={addRow} disabled={loading}
               className="text-xs font-semibold text-blue-300 border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 disabled:opacity-50 px-4 py-1.5 rounded-lg transition-colors flex items-center gap-1.5">
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
@@ -1269,7 +1269,8 @@ function BahanCombobox({ value, options, onChange, placeholder = 'Pilih / ketik 
       // Kalau ruang bawah sempit, buka ke atas.
       const spaceBelow = window.innerHeight - r.bottom;
       const openUp = spaceBelow < 220 && r.top > spaceBelow;
-      setRect({ left: r.left, top: openUp ? r.top - Math.min(256, filtered.length * 32) - 4 : r.bottom + 2, width: r.width });
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 240) - 8));
+      setRect({ left, top: openUp ? r.top - Math.min(256, filtered.length * 32) - 4 : r.bottom + 2, width: r.width });
     }
   }
   function openList() { reposition(); setOpen(true); }

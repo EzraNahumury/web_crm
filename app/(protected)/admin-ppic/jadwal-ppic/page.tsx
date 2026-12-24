@@ -243,7 +243,7 @@ export default function JadwalPpicPage() {
       {/* Hero */}
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-indigo-500/[0.14] via-blue-500/[0.06] to-transparent p-5 sm:p-6">
         <div aria-hidden className="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+        <div className="relative title-row items-start">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500/25 to-indigo-500/5 border border-indigo-500/25 grid place-items-center shrink-0">
               <svg className="w-5 h-5 text-indigo-300" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}>
@@ -470,7 +470,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
               <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-200 bg-indigo-500/20 border border-indigo-400/30 rounded-md px-2 py-1 shrink-0">Batch {index}</span>
               <span className="text-sm font-semibold text-white truncate">{batch.nama || '(Tanpa Nama)'}</span>
               {batch.tanggal && <span className="text-xs text-slate-300 shrink-0">· {fmtLong(batch.tanggal)}</span>}
-              <button onClick={() => setEditing(true)} title="Edit batch" className="text-slate-400 hover:text-indigo-300 p-1 rounded hover:bg-white/[0.05] shrink-0">
+              <button onClick={() => setEditing(true)} title="Edit batch" className="tap text-slate-400 hover:text-indigo-300 p-1 rounded hover:bg-white/[0.05] shrink-0">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.75}><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
               </button>
             </div>
@@ -541,7 +541,7 @@ function BatchCard({ batch, stages, candidates, index, onChanged, collapsed, onT
                     onSaveRange={s.type === 'manual' && s.range ? ((a, b) => saveManualRange(r.id, s.key, a, b)) : undefined} />;
                 })}
                 <td className="px-1 py-2.5 text-center">
-                  <button onClick={() => deleteItem(r)} title="Keluarkan dari batch" className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10">
+                  <button onClick={() => deleteItem(r)} title="Keluarkan dari batch" className="tap text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                   </button>
                 </td>
@@ -633,8 +633,8 @@ function AddCustomerPicker({ candidates, existingKeys, onPick, onCancel }: {
   }, [q, candidates, existing]);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) onCancel(); };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('pointerdown', onDoc);
+    return () => document.removeEventListener('pointerdown', onDoc);
   }, [onCancel]);
   return (
     <div ref={boxRef} className="relative max-w-md">
@@ -671,9 +671,10 @@ function ProcCellView({ cell, locked, onSave, onSaveRange, range }: { cell: Proc
   const resetEsc = () => { setVal(cell.tgl || ''); setValEnd(cell.tglEnd || ''); setEditing(false); };
   const tglColor = cell.auto ? (cell.done ? 'text-sky-300' : 'text-slate-500') : (cell.done ? 'text-slate-200' : 'text-slate-400');
   // Teks tampilan: range → "mulai – selesai" (selesai opsional); tunggal → 1 tanggal.
+  const tampil = (iso: string) => fmtShort(iso).replace(' ', '\u00A0'); // tanggal tidak pecah dua baris
   const display = range
-    ? (cell.tgl ? (cell.tglEnd ? `${fmtShort(cell.tgl)} – ${fmtShort(cell.tglEnd)}` : fmtShort(cell.tgl)) : '')
-    : (cell.tgl ? fmtShort(cell.tgl) : '');
+    ? (cell.tgl ? (cell.tglEnd ? `${tampil(cell.tgl)} – ${tampil(cell.tglEnd)}` : tampil(cell.tgl)) : '')
+    : (cell.tgl ? tampil(cell.tgl) : '');
   // STATUS ✅ = sudah dilaporkan di Laporan Progress. late = terlapor lewat target.
   const late = cell.done && !!cell.real && !!cell.tgl && cell.real > cell.tgl;
   return (

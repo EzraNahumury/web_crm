@@ -195,7 +195,7 @@ export default function MerchJobTicketPage() {
   return (
     <div className="space-y-5">
       <div className="relative overflow-hidden rounded-2xl border border-white/[0.06] bg-gradient-to-br from-fuchsia-500/[0.14] via-purple-500/[0.06] to-transparent p-5 sm:p-6">
-        <div className="relative flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+        <div className="relative title-row items-end">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Merchandiser · Job Ticket</h1>
             <p className="text-[13px] text-slate-300 mt-0.5">Ketik No. Order → data header otomatis dari Design &amp; Proofing. Lengkapi lalu simpan/ekspor.</p>

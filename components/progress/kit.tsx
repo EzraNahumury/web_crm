@@ -9,9 +9,12 @@
 // Tema terang (putih), tipografi besar untuk TV, angka CountUp, kartu
 // spotlight, animated-list. Semua pure CSS/rAF. Data dari 1 endpoint
 // /api/public/progress; tiap page render slice-nya sendiri.
+//
+// Ukuran bawaan (vw/vh, tinggi terkunci) = layar TV/laptop. Di bawah 1024px
+// kelas `max-lg:` menyusun ulang isinya jadi beberapa baris dan bisa digulir.
 // ═══════════════════════════════════════════════════════════════════════
 
-import { ComponentType, Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ComponentType, Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 // ── Types (mirror /api/public/progress) ────────────────────────────────
 export interface ProcPoin { key: string; label: string; todayPoin: number; todayPcs: number; todayOrders: number; monthPoin: number; pct: number; }
@@ -54,6 +57,23 @@ function dowOf(iso: string): number { const p = parseISO(iso); if (!p) return 0;
 export function fmtTanggalFull(iso: string): string { const p = parseISO(iso); if (!p) return '-'; return `${DAY_NAMES[dowOf(iso)]}, ${p.d} ${MON_SHORT[p.m - 1]}`; }
 export function fmtTanggalShort(iso: string): string { const p = parseISO(iso); if (!p) return '-'; return `${DAY_SHORT[dowOf(iso)]} ${p.d} ${MON_SHORT[p.m - 1]}`; }
 
+// ── Jam layar ───────────────────────────────────────────────────────────
+// Server tidak tahu zona waktu penonton, jadi saat render server nilainya null
+// ('--:--') dan baru terisi di browser.
+const subscribeDetik = (cb: () => void) => { const t = setInterval(cb, 1000); return () => clearInterval(t); };
+export function useNow(): Date | null {
+  const detik = useSyncExternalStore(subscribeDetik, () => Math.floor(Date.now() / 1000), () => 0);
+  return useMemo(() => (detik ? new Date(detik * 1000) : null), [detik]);
+}
+export function clockParts(now: Date | null): { hh: string; mm: string; ss: string; date: string } {
+  if (!now) return { hh: '--', mm: '--', ss: '--', date: '\u00A0' };
+  const p = (n: number) => String(n).padStart(2, '0');
+  return {
+    hh: p(now.getHours()), mm: p(now.getMinutes()), ss: p(now.getSeconds()),
+    date: `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MON_SHORT[now.getMonth()]} ${now.getFullYear()}`,
+  };
+}
+
 // ── CountUp (reactbits-style) ───────────────────────────────────────────
 export function CountUp({ value, decimals = 0, className, style }: { value: number; decimals?: number; className?: string; style?: React.CSSProperties }) {
   const [disp, setDisp] = useState(0);
@@ -86,7 +106,7 @@ export function useProgressFeed() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [err, setErr] = useState(false);
   const [lastOk, setLastOk] = useState(0);
-  const [now, setNow] = useState<Date>(new Date());
+  const now = useNow();
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/public/progress', { cache: 'no-store' });
@@ -94,7 +114,6 @@ export function useProgressFeed() {
       if (j && j.success) { setFeed(j as Feed); setLastOk(Date.now()); setErr(false); } else setErr(true);
     } catch { setErr(true); }
   }, []);
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
   useEffect(() => {
     const sp = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
     if (sp.has('demo')) { setFeed(buildSample()); setLastOk(Date.now()); setErr(false); return; }
@@ -125,59 +144,56 @@ export const KIT_STYLE = `
 
 // ── Shell dipakai semua page ────────────────────────────────────────────
 export function ReportFrame({ slug, now, live, secsAgo, children, titleExtra }: {
-  slug: ReportSlug; now: Date; live: boolean; secsAgo: number | null; children: ReactNode; titleExtra?: ReactNode;
+  slug: ReportSlug; now: Date | null; live: boolean; secsAgo: number | null; children: ReactNode; titleExtra?: ReactNode;
 }) {
   const meta = REPORTS.find(r => r.slug === slug)!;
-  const clock = useMemo(() => ({
-    hh: String(now.getHours()).padStart(2, '0'), mm: String(now.getMinutes()).padStart(2, '0'), ss: String(now.getSeconds()).padStart(2, '0'),
-  }), [now]);
-  const dateLabel = `${DAY_NAMES[now.getDay()]}, ${now.getDate()} ${MON_SHORT[now.getMonth()]} ${now.getFullYear()}`;
+  const clock = clockParts(now);
   return (
-    <div className="fixed inset-0 overflow-hidden text-slate-800 select-none" style={{ background: '#ffffff' }}>
+    <div className="fixed inset-0 overflow-hidden text-slate-800 select-none max-lg:flex max-lg:flex-col" style={{ background: '#ffffff' }}>
       <style>{KIT_STYLE}</style>
       <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle, rgba(15,23,42,0.055) 1px, transparent 1px)', backgroundSize: '26px 26px', animation: 'tvdrift 6s linear infinite' }} />
       <div aria-hidden className="absolute -top-[12vh] -left-[8vw] rounded-full pointer-events-none" style={{ width: '42vw', height: '42vw', background: 'radial-gradient(circle, rgba(99,102,241,0.10), transparent 70%)' }} />
       <div aria-hidden className="absolute -bottom-[16vh] -right-[6vw] rounded-full pointer-events-none" style={{ width: '38vw', height: '38vw', background: 'radial-gradient(circle, rgba(245,158,11,0.10), transparent 70%)' }} />
 
       {/* Top bar */}
-      <header className="relative flex items-center justify-between px-[2.2vw] pt-[1.9vh] pb-[1.3vh]">
+      <header className="relative flex items-center justify-between px-[2.2vw] pt-[1.9vh] pb-[1.3vh] max-lg:shrink-0 max-lg:gap-3 max-lg:px-3 max-lg:py-2">
         <div className="flex items-center gap-[1.1vw]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo/new%20logo.png" alt="AYRES" className="h-[4.4vh] w-auto object-contain" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+          <img src="/logo/new%20logo.png" alt="AYRES" className="h-[4.4vh] w-auto object-contain max-sm:hidden" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
           <div className="leading-none">
             <div className="tv-grad font-black tracking-[0.18em]" style={{ fontSize: 'clamp(20px,2.1vw,42px)' }}>AYRES</div>
             <div className="tracking-[0.42em] text-slate-400 font-semibold mt-[0.6vh]" style={{ fontSize: 'clamp(9px,0.8vw,15px)' }}>PRODUCTION LIVE</div>
           </div>
         </div>
-        <div className="flex items-center gap-[1.8vw]">
-          <div className="flex items-center gap-[0.55vw] rounded-full border border-slate-200 bg-white/80 tv-card px-[1vw] py-[0.7vh]">
+        <div className="flex items-center gap-[1.8vw] max-lg:gap-3">
+          <div className="flex items-center gap-[0.55vw] rounded-full border border-slate-200 bg-white/80 tv-card px-[1vw] py-[0.7vh] max-lg:px-2.5 max-lg:py-1 max-lg:gap-1.5">
             <span className="rounded-full" style={{ width: '0.7vw', height: '0.7vw', minWidth: 8, minHeight: 8, background: live ? '#10b981' : '#f43f5e', animation: 'tvpulse 1.6s ease-in-out infinite' }} />
             {live ? <span className="tv-shine font-black tracking-widest" style={{ fontSize: 'clamp(9px,0.72vw,13px)' }}>LIVE</span> : <span className="text-rose-500 font-black tracking-widest" style={{ fontSize: 'clamp(9px,0.72vw,13px)' }}>OFFLINE</span>}
             <span className="text-slate-400 tabular-nums font-semibold" style={{ fontSize: 'clamp(9px,0.72vw,13px)' }}>{secsAgo === null ? '—' : `${secsAgo}s`}</span>
           </div>
           <div className="text-right leading-none">
             <div className="font-black text-slate-900 tabular-nums tracking-tight" style={{ fontSize: 'clamp(26px,2.9vw,58px)' }}>{clock.hh}<span className="text-indigo-500">:</span>{clock.mm}<span className="text-slate-400 align-top ml-[0.3vw]" style={{ fontSize: 'clamp(12px,1.2vw,22px)' }}>{clock.ss}</span></div>
-            <div className="text-slate-500 font-semibold mt-[0.6vh]" style={{ fontSize: 'clamp(10px,0.9vw,17px)' }}>{dateLabel}</div>
+            <div className="text-slate-500 font-semibold mt-[0.6vh]" style={{ fontSize: 'clamp(10px,0.9vw,17px)' }}>{clock.date}</div>
           </div>
         </div>
       </header>
 
       {/* Title strip */}
-      <div className="relative flex items-stretch mx-[2.2vw] rounded-t-2xl overflow-hidden border border-slate-200 border-b-0 bg-white tv-card">
-        <div className="flex items-center px-[1.5vw] bg-gradient-to-br from-indigo-500 to-violet-500 text-white">
+      <div className="relative flex items-stretch mx-[2.2vw] max-lg:mx-3 max-lg:shrink-0 rounded-t-2xl overflow-hidden border border-slate-200 border-b-0 bg-white tv-card">
+        <div className="flex items-center px-[1.5vw] max-lg:px-3 bg-gradient-to-br from-indigo-500 to-violet-500 text-white">
           <span className="font-black tabular-nums" style={{ fontSize: 'clamp(16px,1.5vw,30px)' }}>{String(meta.n).padStart(2, '0')}</span>
         </div>
-        <div className="flex-1 flex items-center justify-between px-[1.6vw] py-[1.25vh]">
+        <div className="flex-1 min-w-0 flex items-center justify-between px-[1.6vw] py-[1.25vh] max-lg:flex-wrap max-lg:gap-2 max-lg:px-3 max-lg:py-2.5">
           <div>
             <h1 className="font-black tracking-tight text-slate-900 leading-none" style={{ fontSize: 'clamp(20px,2vw,42px)' }}>{meta.title}</h1>
             <p className="text-slate-500 font-medium mt-[0.7vh]" style={{ fontSize: 'clamp(11px,0.92vw,18px)' }}>{meta.sub}</p>
           </div>
           {/* Slide indicator (opsional) + Nav antar report */}
-          <div className="flex items-center gap-[1vw]">
+          <div className="flex items-center gap-[1vw] max-lg:flex-wrap max-lg:gap-2">
           {titleExtra}
-          <nav className="flex items-center gap-[0.6vw]">
+          <nav className="flex items-center gap-[0.6vw] max-lg:flex-wrap max-lg:gap-1.5">
             {REPORTS.map(r => (
-              <a key={r.slug} href={`/progress/${r.slug}`} className={`rounded-lg font-bold px-[0.9vw] py-[0.7vh] transition-colors ${r.slug === slug ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>{r.title.split(' ')[0]}</a>
+              <a key={r.slug} href={`/progress/${r.slug}`} className={`rounded-lg font-bold px-[0.9vw] py-[0.7vh] max-lg:px-3 max-lg:py-2 transition-colors ${r.slug === slug ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'}`} style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>{r.title.split(' ')[0]}</a>
             ))}
           </nav>
           </div>
@@ -185,7 +201,7 @@ export function ReportFrame({ slug, now, live, secsAgo, children, titleExtra }: 
       </div>
 
       {/* Body */}
-      <main className="relative mx-[2.2vw] mb-[2vh] rounded-b-2xl border border-slate-200 border-t-0 bg-white/70 tv-card overflow-hidden" style={{ height: 'calc(100vh - 16.5vh)' }}>
+      <main className="relative mx-[2.2vw] mb-[2vh] rounded-b-2xl border border-slate-200 border-t-0 bg-white/70 tv-card overflow-hidden lg:h-[83.5vh] max-lg:flex-1 max-lg:min-h-0 max-lg:mx-3 max-lg:mb-3 max-lg:overflow-y-auto">
         {children}
       </main>
     </div>
@@ -270,14 +286,14 @@ export function PoinSlaBody({ feed }: { feed: Feed }) {
   const slaCard = (title: string, counts: SlaCounts, accent: string) => {
     const total = counts.aman + counts.warning + counts.terlambat;
     return (
-      <div className={`tv-item flex flex-col rounded-2xl border ${accent} bg-white tv-card p-[1vw]`}>
+      <div className={`tv-item flex flex-col rounded-2xl border ${accent} bg-white tv-card p-[1vw] max-lg:p-3`}>
         <div className="flex items-center justify-between">
           <span className="font-black text-slate-800 uppercase tracking-wide" style={{ fontSize: 'clamp(12px,1vw,20px)' }}>{title}</span>
           <span className="text-slate-400 font-bold tabular-nums" style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>{fmtNum(total)} order</span>
         </div>
-        <div className="mt-[1vh] grid grid-cols-3 gap-[0.5vw] text-center">
+        <div className="mt-[1vh] grid grid-cols-3 gap-[0.5vw] max-lg:gap-1.5 text-center">
           {(['aman', 'warning', 'terlambat'] as const).map(k => (
-            <div key={k} className={`rounded-lg py-[0.8vh] ${STATUS_PILL[k]}`}>
+            <div key={k} className={`rounded-lg py-[0.8vh] max-lg:py-2 ${STATUS_PILL[k]}`}>
               <CountUp value={counts[k]} className="block font-black tabular-nums leading-none" style={{ fontSize: 'clamp(20px,1.9vw,40px)' }} />
               <span className="font-bold uppercase tracking-wide" style={{ fontSize: 'clamp(8px,0.66vw,12px)' }}>{STATUS_LABEL[k]}</span>
             </div>
@@ -287,18 +303,18 @@ export function PoinSlaBody({ feed }: { feed: Feed }) {
     );
   };
   return (
-    <div className="h-full flex flex-col p-[1.2vw] gap-[1vw]">
+    <div className="h-full flex flex-col p-[1.2vw] gap-[1vw] max-lg:h-auto max-lg:p-3 max-lg:gap-3">
       {/* Poin harian */}
-      <div className="grid grid-cols-7 gap-[0.7vw]" style={{ flex: '1 1 0' }}>
+      <div className="flex-[1_1_0] grid grid-cols-7 gap-[0.7vw] max-lg:flex-none max-lg:grid-cols-2 max-lg:gap-2.5 sm:max-lg:grid-cols-3 md:max-lg:grid-cols-4">
         {processes.map((p, idx) => {
           const m = PROC_META[p.key] || PROC_META.printing;
           const reached = p.todayPoin >= target;
           return (
             <div key={p.key} className="tv-item relative flex flex-col rounded-2xl border border-slate-200 bg-white tv-card overflow-hidden" style={{ animationDelay: `${idx * 60}ms` }}>
               {/* Header band — gradient + icon + watermark */}
-              <div className={`relative px-[0.95vw] py-[1.05vh] bg-gradient-to-br ${m.grad} overflow-hidden`}>
-                <m.Icon className="absolute -right-[0.4vw] -bottom-[2.4vh] w-[6.5vw] h-[6.5vw] text-white/20 pointer-events-none" />
-                <div className="relative flex items-center gap-[0.6vw]">
+              <div className={`relative px-[0.95vw] py-[1.05vh] max-lg:px-3 max-lg:py-2.5 bg-gradient-to-br ${m.grad} overflow-hidden`}>
+                <m.Icon className="absolute -right-[0.4vw] -bottom-[2.4vh] w-[6.5vw] h-[6.5vw] max-lg:w-16 max-lg:h-16 text-white/20 pointer-events-none" />
+                <div className="relative flex items-center gap-[0.6vw] max-lg:gap-2">
                   <div className="grid place-items-center rounded-xl bg-white/20 text-white shrink-0" style={{ width: '2.6vw', height: '2.6vw', minWidth: 34, minHeight: 34 }}>
                     <m.Icon className="w-[58%] h-[58%]" />
                   </div>
@@ -309,17 +325,17 @@ export function PoinSlaBody({ feed }: { feed: Feed }) {
                 </div>
               </div>
               {/* Body */}
-              <div className="flex-1 flex flex-col p-[1vw]">
+              <div className="flex-1 flex flex-col p-[1vw] max-lg:p-3">
                 <div className="mt-auto">
-                  <div className="flex items-end justify-between">
-                    <div className="flex items-end gap-[0.4vw] leading-none">
+                  <div className="flex flex-wrap items-end justify-between">
+                    <div className="flex items-end gap-[0.4vw] max-lg:gap-1 leading-none">
                       <CountUp value={p.todayPoin} decimals={1} className="font-black text-slate-900 tabular-nums" style={{ fontSize: 'clamp(28px,3vw,64px)' }} />
                       <span className="text-slate-400 font-bold mb-[0.6vh]" style={{ fontSize: 'clamp(10px,0.85vw,16px)' }}>poin</span>
                     </div>
-                    {reached && <span className="rounded-md bg-emerald-100 text-emerald-700 font-black px-[0.5vw] py-[0.3vh] mb-[0.6vh]" style={{ fontSize: 'clamp(8px,0.62vw,11px)' }}>TARGET ✓</span>}
+                    {reached && <span className="rounded-md bg-emerald-100 text-emerald-700 font-black px-[0.5vw] py-[0.3vh] mb-[0.6vh] max-lg:px-1.5" style={{ fontSize: 'clamp(8px,0.62vw,11px)' }}>TARGET ✓</span>}
                   </div>
                   <div className="mt-[1vh] h-[0.9vh] min-h-[6px] rounded-full bg-slate-100 overflow-hidden"><div className={`h-full rounded-full bg-gradient-to-r ${m.bar} transition-all duration-1000`} style={{ width: `${p.pct}%` }} /></div>
-                  <div className="flex items-center justify-between mt-[0.8vh] text-slate-500" style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>
+                  <div className="flex items-center justify-between mt-[0.8vh] max-lg:gap-2 text-slate-500" style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>
                     <span className="tabular-nums font-bold text-slate-700">{p.pct}% <span className="text-slate-400 font-medium">selesai</span></span>
                     <span className="tabular-nums">{fmtNum(p.todayPcs)} pcs · {fmtNum(p.todayOrders)} order</span>
                   </div>
@@ -330,7 +346,7 @@ export function PoinSlaBody({ feed }: { feed: Feed }) {
         })}
       </div>
       {/* SLA */}
-      <div className="grid grid-cols-3 gap-[1vw]" style={{ flex: '1 1 0' }}>
+      <div className="flex-[1_1_0] grid grid-cols-3 gap-[1vw] max-lg:flex-none max-lg:grid-cols-1 max-lg:gap-2.5 sm:max-lg:grid-cols-3">
         {slaCard('SLA Design', sla.design.counts, 'border-indigo-200')}
         {slaCard('SLA Proofing', sla.proofing.counts, 'border-sky-200')}
         {slaCard('SLA Perbanyak', sla.perbanyak.counts, 'border-violet-200')}
@@ -345,16 +361,16 @@ export function ReportTableBody({ feed }: { feed: Feed }) {
   const { dates, rows, totals } = feed.report;
   const cell = 'border border-slate-300 text-center tabular-nums px-[0.4vw] py-[0.9vh]';
   return (
-    <div className="h-full p-[1.1vw] flex flex-col">
-      <div className="mb-[0.8vh] flex items-center justify-between">
+    <div className="h-full p-[1.1vw] flex flex-col max-lg:h-auto max-lg:p-3">
+      <div className="mb-[0.8vh] flex items-center justify-between max-lg:flex-wrap max-lg:gap-x-3">
         <span className="font-black text-slate-800" style={{ fontSize: 'clamp(13px,1.15vw,23px)' }}>Rekap Poin per Proses · 7 Hari Terakhir</span>
         <span className="text-slate-400 font-semibold" style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>QTY = pcs · POINT = poin</span>
       </div>
-      <div className="flex-1 overflow-hidden rounded-2xl border border-slate-300 tv-card">
-        <table className="w-full h-full border-collapse bg-white" style={{ fontSize: 'clamp(10px,0.9vw,17px)' }}>
+      <div className="flex-1 overflow-hidden rounded-2xl border border-slate-300 tv-card max-lg:flex-none max-lg:overflow-x-auto">
+        <table className="w-full h-full border-collapse bg-white max-lg:h-auto max-lg:min-w-[840px]" style={{ fontSize: 'clamp(10px,0.9vw,17px)' }}>
           <thead>
             <tr className="text-white">
-              <th rowSpan={2} className="border border-slate-400 bg-indigo-600 px-[0.6vw] text-left font-black uppercase tracking-wide" style={{ fontSize: 'clamp(11px,0.95vw,18px)' }}>Proses</th>
+              <th rowSpan={2} className="border border-slate-400 bg-indigo-600 px-[0.6vw] max-lg:px-2 max-lg:sticky max-lg:left-0 max-lg:z-10 text-left font-black uppercase tracking-wide" style={{ fontSize: 'clamp(11px,0.95vw,18px)' }}>Proses</th>
               {dates.map(d => {
                 const isToday = d === feed.today;
                 return <th key={d} colSpan={2} className={`border border-slate-400 px-[0.3vw] py-[0.7vh] font-black ${isToday ? 'bg-rose-600' : 'bg-indigo-500'}`} style={{ fontSize: 'clamp(9px,0.82vw,15px)' }}>{fmtTanggalShort(d)}</th>;
@@ -372,7 +388,7 @@ export function ReportTableBody({ feed }: { feed: Feed }) {
           <tbody>
             {rows.map((r, ri) => (
               <tr key={r.key} className={ri % 2 ? 'bg-slate-50' : 'bg-white'}>
-                <td className="border border-slate-300 px-[0.6vw] py-[0.9vh] font-black text-slate-800 uppercase whitespace-nowrap" style={{ fontSize: 'clamp(10px,0.88vw,16px)' }}>{r.label}</td>
+                <td className="border border-slate-300 px-[0.6vw] py-[0.9vh] max-lg:px-2 max-lg:py-2 max-lg:sticky max-lg:left-0 max-lg:bg-inherit font-black text-slate-800 uppercase whitespace-nowrap" style={{ fontSize: 'clamp(10px,0.88vw,16px)' }}>{r.label}</td>
                 {r.cells.map((c, i) => (
                   <Fragment key={i}>
                     <td className={`${cell} text-slate-600`}>{c.qty > 0 ? fmtNum(c.qty) : <span className="text-slate-300">·</span>}</td>
@@ -382,7 +398,7 @@ export function ReportTableBody({ feed }: { feed: Feed }) {
               </tr>
             ))}
             <tr className="font-black text-slate-900">
-              <td className="border border-slate-400 bg-cyan-200 px-[0.6vw] py-[0.9vh] uppercase whitespace-nowrap" style={{ fontSize: 'clamp(10px,0.9vw,17px)' }}>Total per Hari</td>
+              <td className="border border-slate-400 bg-cyan-200 px-[0.6vw] py-[0.9vh] max-lg:px-2 max-lg:py-2 max-lg:sticky max-lg:left-0 uppercase whitespace-nowrap" style={{ fontSize: 'clamp(10px,0.9vw,17px)' }}>Total per Hari</td>
               {totals.map((t, i) => (
                 <Fragment key={i}>
                   <td className="border border-slate-400 bg-cyan-100 text-center tabular-nums px-[0.4vw] py-[0.9vh]">{fmtNum(t.qty)}</td>
@@ -398,19 +414,20 @@ export function ReportTableBody({ feed }: { feed: Feed }) {
 }
 
 // ══════════════════════ REPORT 3 · REJECT PRODUKSI ═════════════════════
+const REJECT_GRID = 'grid-cols-[1.6fr_1.4fr_1fr_0.8fr] max-lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.3fr)] max-lg:gap-x-2';
 export function RejectBody({ feed }: { feed: Feed }) {
   const { total, byProcess, items } = feed.reject;
   if (total === 0) return <EmptyState icon="✓" text="Tidak ada reject di produksi. Kualitas terjaga." />;
   return (
-    <div className="h-full flex flex-col p-[1.4vw] gap-[1.1vw]">
-      <div className="flex items-stretch gap-[1.1vw]">
-        <div className="tv-item flex flex-col justify-center rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 to-white tv-card px-[1.6vw] py-[1.2vh]">
+    <div className="h-full flex flex-col p-[1.4vw] gap-[1.1vw] max-lg:h-auto max-lg:p-3 max-lg:gap-3">
+      <div className="flex items-stretch gap-[1.1vw] max-lg:flex-col max-lg:gap-2.5">
+        <div className="tv-item flex flex-col justify-center rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 to-white tv-card px-[1.6vw] py-[1.2vh] max-lg:px-3">
           <span className="text-rose-600 font-black tracking-wide uppercase" style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>Total Reject</span>
           <CountUp value={total} className="font-black text-slate-900 tabular-nums leading-none mt-[0.5vh]" style={{ fontSize: 'clamp(30px,2.8vw,60px)' }} />
         </div>
-        <div className="flex-1 grid gap-[0.8vw]" style={{ gridTemplateColumns: `repeat(${Math.max(byProcess.length, 1)}, minmax(0,1fr))` }}>
+        <div className="flex-1 grid gap-[0.8vw] grid-cols-[repeat(var(--n),minmax(0,1fr))] max-lg:grid-cols-2 max-lg:gap-2.5 sm:max-lg:grid-cols-4" style={{ '--n': Math.max(byProcess.length, 1) } as React.CSSProperties}>
           {byProcess.map((bp, i) => (
-            <div key={bp.proses} className="tv-item flex flex-col justify-center rounded-2xl border border-slate-200 bg-white tv-card px-[1vw] py-[1.2vh]" style={{ animationDelay: `${70 + i * 70}ms` }}>
+            <div key={bp.proses} className="tv-item flex flex-col justify-center rounded-2xl border border-slate-200 bg-white tv-card px-[1vw] py-[1.2vh] max-lg:px-3" style={{ animationDelay: `${70 + i * 70}ms` }}>
               <span className="text-slate-500 font-bold uppercase tracking-wide truncate" style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>{bp.proses}</span>
               <CountUp value={bp.count} className="font-black text-slate-900 tabular-nums leading-none mt-[0.5vh]" style={{ fontSize: 'clamp(22px,2vw,44px)' }} />
             </div>
@@ -419,16 +436,16 @@ export function RejectBody({ feed }: { feed: Feed }) {
       </div>
       {/* Tabel: Nama Cust · Deadline · Jumlah */}
       <div className="flex-1 rounded-2xl border border-slate-200 bg-white tv-card overflow-hidden flex flex-col">
-        <div className="grid items-center px-[1.4vw] py-[1vh] bg-slate-50 border-b border-slate-200 text-slate-500 font-black uppercase tracking-wide" style={{ gridTemplateColumns: '1.6fr 1.4fr 1fr 0.8fr', fontSize: 'clamp(10px,0.82vw,15px)' }}>
+        <div className={`grid ${REJECT_GRID} items-center px-[1.4vw] py-[1vh] max-lg:px-3 bg-slate-50 border-b border-slate-200 text-slate-500 font-black uppercase tracking-wide`} style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>
           <span>Nama Customer</span><span>Deadline</span><span className="text-center">Jumlah</span><span className="text-right">Proses</span>
         </div>
         <div className="flex-1 tv-scroll overflow-hidden divide-y divide-slate-100">
           {items.slice(0, 10).map((r, i) => (
-            <div key={i} className="tv-item grid items-center px-[1.4vw] py-[1.05vh]" style={{ gridTemplateColumns: '1.6fr 1.4fr 1fr 0.8fr', animationDelay: `${i * 45}ms` }}>
+            <div key={i} className={`tv-item grid ${REJECT_GRID} items-center px-[1.4vw] py-[1.05vh] max-lg:px-3 max-lg:py-2.5`} style={{ animationDelay: `${i * 45}ms` }}>
               <span className="truncate font-bold text-slate-800" style={{ fontSize: 'clamp(13px,1.08vw,21px)' }}>{r.cust}</span>
               <span className="tabular-nums text-slate-600 font-semibold" style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>{r.deadline ? fmtTanggalShort(r.deadline) : '—'}</span>
               <span className="text-center tabular-nums font-black text-slate-900" style={{ fontSize: 'clamp(13px,1.1vw,21px)' }}>{fmtNum(r.jumlah)}</span>
-              <span className="text-right"><span className="inline-block rounded-md bg-rose-100 text-rose-700 font-bold px-[0.6vw] py-[0.3vh] truncate max-w-full" style={{ fontSize: 'clamp(9px,0.76vw,14px)' }}>{r.proses}</span></span>
+              <span className="text-right"><span className="inline-block rounded-md bg-rose-100 text-rose-700 font-bold px-[0.6vw] py-[0.3vh] max-lg:px-1.5 truncate max-w-full" style={{ fontSize: 'clamp(9px,0.76vw,14px)' }}>{r.proses}</span></span>
             </div>
           ))}
           {items.length > 10 && <div className="px-[1.4vw] py-[0.9vh] text-slate-400 font-semibold" style={{ fontSize: 'clamp(10px,0.82vw,15px)' }}>+{items.length - 10} reject lainnya…</div>}
@@ -444,26 +461,26 @@ export function DeadlineBody({ feed }: { feed: Feed }) {
   if (groups.length === 0) return <EmptyState icon="📅" text="Belum ada deadline dalam 7 hari ke depan." />;
   const cols = groups.length <= 4 ? groups.length : 4;
   return (
-    <div className="h-full grid gap-[1vw] p-[1.2vw]" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gridAutoRows: '1fr' }}>
+    <div className="h-full grid gap-[1vw] p-[1.2vw] grid-cols-[repeat(var(--n),minmax(0,1fr))] auto-rows-[1fr] max-lg:h-auto max-lg:p-3 max-lg:gap-3 max-lg:auto-rows-auto max-lg:grid-cols-1 sm:max-lg:grid-cols-2" style={{ '--n': cols } as React.CSSProperties}>
       {groups.map((g, gi) => {
         const isToday = g.date === feed.today;
         return (
           <div key={g.date} className="tv-item flex flex-col rounded-2xl border border-slate-200 bg-white tv-card overflow-hidden" style={{ animationDelay: `${gi * 70}ms` }}>
-            <div className="px-[0.9vw] py-[1vh] text-white" style={{ background: isToday ? 'linear-gradient(90deg,#e11d48,#f43f5e)' : 'linear-gradient(90deg,#6366f1,#8b5cf6)' }}>
+            <div className="px-[0.9vw] py-[1vh] max-lg:px-3 max-lg:py-2.5 text-white" style={{ background: isToday ? 'linear-gradient(90deg,#e11d48,#f43f5e)' : 'linear-gradient(90deg,#6366f1,#8b5cf6)' }}>
               <div className="font-black leading-none" style={{ fontSize: 'clamp(14px,1.3vw,26px)' }}>{fmtTanggalFull(g.date)}</div>
               <div className="font-semibold mt-[0.5vh] opacity-90" style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>{isToday ? 'HARI INI · ' : ''}{fmtNum(g.count)} order · {fmtNum(g.qty)} pcs</div>
             </div>
             <div className="flex-1 tv-scroll overflow-hidden divide-y divide-slate-100">
               {g.orders.slice(0, 7).map((o, i) => (
-                <div key={i} className="flex items-center justify-between px-[0.9vw] py-[0.9vh]">
-                  <div className="min-w-0 flex items-center gap-[0.5vw]">
+                <div key={i} className="flex items-center justify-between px-[0.9vw] py-[0.9vh] max-lg:px-3 max-lg:py-2.5">
+                  <div className="min-w-0 flex items-center gap-[0.5vw] max-lg:gap-2">
                     <span className="text-slate-300 tabular-nums font-black shrink-0" style={{ fontSize: 'clamp(9px,0.76vw,14px)' }}>{i + 1}</span>
                     <span className="truncate font-semibold text-slate-800" style={{ fontSize: 'clamp(11px,0.98vw,19px)' }}>{o.cust}</span>
                   </div>
-                  <span className="shrink-0 rounded-md bg-slate-100 text-slate-700 font-bold tabular-nums px-[0.5vw] py-[0.25vh] ml-[0.4vw]" style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>{fmtNum(o.qty)}</span>
+                  <span className="shrink-0 rounded-md bg-slate-100 text-slate-700 font-bold tabular-nums px-[0.5vw] py-[0.25vh] ml-[0.4vw] max-lg:px-1.5 max-lg:ml-2" style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>{fmtNum(o.qty)}</span>
                 </div>
               ))}
-              {g.orders.length > 7 && <div className="px-[0.9vw] py-[0.8vh] text-slate-400 font-semibold" style={{ fontSize: 'clamp(9px,0.76vw,13px)' }}>+{g.orders.length - 7} lainnya…</div>}
+              {g.orders.length > 7 && <div className="px-[0.9vw] py-[0.8vh] max-lg:px-3 text-slate-400 font-semibold" style={{ fontSize: 'clamp(9px,0.76vw,13px)' }}>+{g.orders.length - 7} lainnya…</div>}
             </div>
           </div>
         );
@@ -474,7 +491,7 @@ export function DeadlineBody({ feed }: { feed: Feed }) {
 
 // ══════════════════════ REPORT 5 · LEWAT DEADLINE & H-3 ════════════════
 interface TelatRow { cust: string; deadline: string; qty: number; tag: string; }
-const TELAT_GRID = '0.55fr 1.7fr 1.2fr 0.8fr 0.9fr';
+const TELAT_GRID = 'grid-cols-[0.55fr_1.7fr_1.2fr_0.8fr_0.9fr] max-lg:grid-cols-[minmax(0,0.4fr)_minmax(0,1.9fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,1fr)] max-lg:gap-x-2';
 
 // Satu panel (Lewat Deadline / H-3). Semua customer ditampilkan; kalau
 // melebihi tinggi panel, list auto-scroll vertikal mulus (loop) supaya
@@ -504,12 +521,12 @@ function TelatPanel({ rows, tone, title, empty }: { rows: TelatRow[]; tone: 'ros
   const renderList = (dupe: boolean) => (
     <div ref={dupe ? undefined : listRef} aria-hidden={dupe} className={`divide-y ${divide}`}>
       {rows.map((r, i) => (
-        <div key={i} className="grid items-center px-[1.1vw] py-[1.0vh]" style={{ gridTemplateColumns: TELAT_GRID }}>
+        <div key={i} className={`grid ${TELAT_GRID} items-center px-[1.1vw] py-[1.0vh] max-lg:px-3 max-lg:py-2.5`}>
           <span className={`tabular-nums font-black ${numCls}`} style={{ fontSize: 'clamp(11px,0.95vw,17px)' }}>{i + 1}</span>
           <span className="truncate font-bold text-slate-800" style={{ fontSize: 'clamp(12px,1.05vw,20px)' }}>{r.cust}</span>
           <span className="tabular-nums text-slate-600 font-semibold" style={{ fontSize: 'clamp(10px,0.9vw,16px)' }}>{fmtTanggalShort(r.deadline)}</span>
           <span className="text-center tabular-nums font-black text-slate-900" style={{ fontSize: 'clamp(12px,1.05vw,20px)' }}>{fmtNum(r.qty)}</span>
-          <span className="text-right"><span className={`inline-block rounded-md font-black px-[0.6vw] py-[0.3vh] ${tagCls}`} style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>{r.tag}</span></span>
+          <span className="text-right"><span className={`inline-block rounded-md font-black px-[0.6vw] py-[0.3vh] max-lg:px-1.5 whitespace-nowrap ${tagCls}`} style={{ fontSize: 'clamp(9px,0.78vw,14px)' }}>{r.tag}</span></span>
         </div>
       ))}
     </div>
@@ -520,7 +537,7 @@ function TelatPanel({ rows, tone, title, empty }: { rows: TelatRow[]; tone: 'ros
 
   return (
     <div className={`flex flex-col rounded-2xl border ${tone === 'rose' ? 'border-rose-200' : 'border-amber-200'} bg-white tv-card overflow-hidden`}>
-      <div className={`flex items-center justify-between px-[1.2vw] py-[1.2vh] ${head}`}>
+      <div className={`flex items-center justify-between px-[1.2vw] py-[1.2vh] max-lg:px-3 ${head}`}>
         <span className="font-black tracking-wide" style={{ fontSize: 'clamp(15px,1.4vw,28px)' }}>{title}</span>
         <span className="font-black tabular-nums rounded-lg bg-black/10 px-[0.8vw] py-[0.3vh]" style={{ fontSize: 'clamp(15px,1.4vw,28px)' }}><CountUp value={rows.length} /></span>
       </div>
@@ -528,7 +545,7 @@ function TelatPanel({ rows, tone, title, empty }: { rows: TelatRow[]; tone: 'ros
         <div className="flex-1 grid place-items-center text-emerald-600 font-bold" style={{ fontSize: 'clamp(13px,1.1vw,20px)' }}>✓ {empty}</div>
       ) : (
         <>
-          <div className="grid items-center px-[1.1vw] py-[0.8vh] bg-slate-50 border-b border-slate-200 text-slate-500 font-black uppercase tracking-wide" style={{ gridTemplateColumns: TELAT_GRID, fontSize: 'clamp(9px,0.76vw,14px)' }}>
+          <div className={`grid ${TELAT_GRID} items-center px-[1.1vw] py-[0.8vh] max-lg:px-3 max-lg:py-2 bg-slate-50 border-b border-slate-200 text-slate-500 font-black uppercase tracking-wide`} style={{ fontSize: 'clamp(9px,0.76vw,14px)' }}>
             <span>No</span><span>Nama Customer</span><span>Deadline</span><span className="text-center">Jumlah</span><span className="text-right">{tone === 'rose' ? 'Telat' : 'Sisa'}</span>
           </div>
           <div ref={wrapRef} className="flex-1 overflow-hidden">
@@ -548,7 +565,7 @@ function TelatPanel({ rows, tone, title, empty }: { rows: TelatRow[]; tone: 'ros
 export function TelatBody({ feed }: { feed: Feed }) {
   const { overdue, h3 } = feed.urgent;
   return (
-    <div className="h-full grid grid-cols-2 gap-[1.1vw] p-[1.4vw]">
+    <div className="h-full grid grid-cols-2 gap-[1.1vw] p-[1.4vw] max-lg:h-auto max-lg:p-3 max-lg:gap-3 max-lg:grid-cols-1 md:max-lg:grid-cols-2">
       <TelatPanel tone="rose" title="LEWAT DEADLINE" empty="Tidak ada yang lewat deadline"
         rows={overdue.map(o => ({ cust: o.cust, deadline: o.deadline, qty: o.qty, tag: `+${o.daysLate}h` }))} />
       <TelatPanel tone="amber" title="H-3 SEBELUM DEADLINE" empty="Tidak ada yang mendekati deadline"
